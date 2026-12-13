@@ -64,7 +64,11 @@ public class ClassService {
 
     public void removeStudentFromClass(Session session, SchoolClass sc, int studentId) {
         authz.requireOwnsClass(session, sc.getId());
-        DatabaseManager.tx(() -> classDAO.removeStudent(sc.getId(), studentId));
+        DatabaseManager.tx(() -> {
+            classDAO.removeStudent(sc.getId(), studentId);
+            audit.append(AuditEventType.QUIZ_EDIT, session,
+                "remove class=" + sc.getId() + ";student=" + studentId);
+        });
     }
 
     public List<Student> getStudentsInClass(Session session, SchoolClass sc) {
@@ -83,6 +87,12 @@ public class ClassService {
         authz.requireOwnsClass(session, sc.getId());
         authz.requireOwnsQuiz(session, quiz.getId());
         DatabaseManager.tx(() -> {
+            Quiz current = quizDAO.findHeader(quiz.getId());
+            if (current == null) throw new InvalidInputException("That quiz does not exist.");
+            int previous = current.getClassId();
+            if (previous != 0 && previous != sc.getId()) {
+                classDAO.unassignQuiz(previous, quiz.getId());
+            }
             quizDAO.updateClassId(quiz.getId(), sc.getId());
             classDAO.assignQuiz(sc.getId(), quiz.getId());
             audit.append(AuditEventType.QUIZ_EDIT, session,
@@ -94,6 +104,10 @@ public class ClassService {
     public void unassignQuizFromClass(Session session, SchoolClass sc, Quiz quiz) {
         authz.requireOwnsClass(session, sc.getId());
         authz.requireOwnsQuiz(session, quiz.getId());
+        Quiz current = quizDAO.findHeader(quiz.getId());
+        if (current == null || current.getClassId() != sc.getId()) {
+            throw new InvalidInputException("That quiz is not assigned to this class.");
+        }
         DatabaseManager.tx(() -> {
             quizDAO.updateClassId(quiz.getId(), 0);
             classDAO.unassignQuiz(sc.getId(), quiz.getId());

@@ -300,30 +300,26 @@ public class AttemptDAO {
         return queryAttempts("SELECT * FROM attempts WHERE student_id = ? ORDER BY attempted_at DESC", studentId);
     }
 
-    public List<AttemptRecord> findByStudentIds(List<Integer> studentIds) {
-        if (studentIds == null || studentIds.isEmpty()) return Collections.emptyList();
-        StringBuilder ph = new StringBuilder();
-        for (int i = 0; i < studentIds.size(); i++) {
-            if (i > 0) ph.append(',');
-            ph.append('?');
-        }
-        String sql = "SELECT * FROM attempts WHERE student_id IN (" + ph + ") ORDER BY attempted_at DESC";
-        return queryAttempts(sql, studentIds.toArray());
+    /** Attempts on quizzes this teacher owns or whose class they teach. */
+    public List<AttemptRecord> findForTeacher(int teacherId) {
+        String sql = "SELECT DISTINCT a.* FROM attempts a "
+            + "JOIN quizzes q ON q.id = a.quiz_id "
+            + "LEFT JOIN classes c ON c.id = q.class_id "
+            + "WHERE COALESCE(q.is_decoy,0) = 0 AND (q.owner_id = ? OR c.teacher_id = ?) "
+            + "ORDER BY a.attempted_at DESC";
+        return queryAttempts(sql, teacherId, teacherId);
     }
 
-    public List<AttemptRecord> findPendingSubjective(List<Integer> studentIds) {
-        if (studentIds == null || studentIds.isEmpty()) return Collections.emptyList();
-        StringBuilder ph = new StringBuilder();
-        for (int i = 0; i < studentIds.size(); i++) {
-            if (i > 0) ph.append(',');
-            ph.append('?');
-        }
+    public List<AttemptRecord> findPendingForTeacher(int teacherId) {
         String sql = "SELECT DISTINCT a.* FROM attempts a "
+            + "JOIN quizzes q ON q.id = a.quiz_id "
+            + "LEFT JOIN classes c ON c.id = q.class_id "
             + "JOIN attempt_answers aa ON aa.attempt_id = a.id "
-            + "JOIN questions q ON q.id = aa.question_id "
-            + "WHERE a.student_id IN (" + ph + ") AND aa.manual_score = -1 AND q.type = 'SUBJECTIVE' "
+            + "JOIN questions qs ON qs.id = aa.question_id "
+            + "WHERE COALESCE(q.is_decoy,0) = 0 AND aa.manual_score = -1 AND qs.type = 'SUBJECTIVE' "
+            + "AND (q.owner_id = ? OR c.teacher_id = ?) "
             + "ORDER BY a.attempted_at DESC";
-        return queryAttempts(sql, studentIds.toArray());
+        return queryAttempts(sql, teacherId, teacherId);
     }
 
     public Map<Integer, Integer> loadAwardedMarks(int attemptId) {

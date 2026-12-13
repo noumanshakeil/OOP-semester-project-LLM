@@ -1,6 +1,7 @@
 package main.dao;
 
 import main.db.DatabaseManager;
+import main.exceptions.DatabaseException;
 import main.model.SchoolClass;
 import java.sql.*;
 import java.util.*;
@@ -17,7 +18,7 @@ public class ClassDAO {
             ps.executeUpdate();
             sc.setId(DatabaseManager.lastInsertId());
         } catch (SQLException e) {
-            throw new RuntimeException("ClassDAO.save: " + e.getMessage(), e);
+            throw DatabaseException.safe("save class", e);
         }
         return sc;
     }
@@ -31,7 +32,7 @@ public class ClassDAO {
             ps.setInt(2, studentId);
             ps.executeUpdate();
         } catch (SQLException e) {
-            throw new RuntimeException("ClassDAO.enrollStudent: " + e.getMessage(), e);
+            throw DatabaseException.safe("enrol student", e);
         }
     }
 
@@ -42,7 +43,7 @@ public class ClassDAO {
             ps.setInt(2, studentId);
             ps.executeUpdate();
         } catch (SQLException e) {
-            throw new RuntimeException("ClassDAO.removeStudent: " + e.getMessage(), e);
+            throw DatabaseException.safe("remove student", e);
         }
     }
 
@@ -52,7 +53,7 @@ public class ClassDAO {
             ps.setInt(1, studentId);
             ps.executeUpdate();
         } catch (SQLException e) {
-            throw new RuntimeException("ClassDAO.removeStudentFromAll: " + e.getMessage(), e);
+            throw DatabaseException.safe("remove student", e);
         }
     }
 
@@ -65,7 +66,7 @@ public class ClassDAO {
             ps.setInt(2, quizId);
             ps.executeUpdate();
         } catch (SQLException e) {
-            throw new RuntimeException("ClassDAO.assignQuiz: " + e.getMessage(), e);
+            throw DatabaseException.safe("assign quiz", e);
         }
     }
 
@@ -76,7 +77,7 @@ public class ClassDAO {
             ps.setInt(2, quizId);
             ps.executeUpdate();
         } catch (SQLException e) {
-            throw new RuntimeException("ClassDAO.unassignQuiz: " + e.getMessage(), e);
+            throw DatabaseException.safe("unassign quiz", e);
         }
     }
 
@@ -89,7 +90,7 @@ public class ClassDAO {
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) list.add(mapClass(rs));
         } catch (SQLException e) {
-            throw new RuntimeException("ClassDAO.findAll: " + e.getMessage(), e);
+            throw DatabaseException.safe("list classes", e);
         }
         return list;
     }
@@ -102,7 +103,7 @@ public class ClassDAO {
                 if (rs.next()) return mapClass(rs);
             }
         } catch (SQLException e) {
-            throw new RuntimeException("ClassDAO.findById: " + e.getMessage(), e);
+            throw DatabaseException.safe("read class", e);
         }
         return null;
     }
@@ -116,7 +117,7 @@ public class ClassDAO {
                 while (rs.next()) list.add(mapClass(rs));
             }
         } catch (SQLException e) {
-            throw new RuntimeException("ClassDAO.findByTeacherId: " + e.getMessage(), e);
+            throw DatabaseException.safe("list classes", e);
         }
         return list;
     }
@@ -129,7 +130,7 @@ public class ClassDAO {
                 if (rs.next()) return mapClass(rs);
             }
         } catch (SQLException e) {
-            throw new RuntimeException("ClassDAO.findByStudentId: " + e.getMessage(), e);
+            throw DatabaseException.safe("read class", e);
         }
         return null;
     }
@@ -143,7 +144,7 @@ public class ClassDAO {
                 return rs.next();
             }
         } catch (SQLException e) {
-            throw new RuntimeException("ClassDAO.isEnrolled: " + e.getMessage(), e);
+            throw DatabaseException.safe("check enrolment", e);
         }
     }
 

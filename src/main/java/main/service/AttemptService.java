@@ -160,6 +160,9 @@ public class AttemptService {
             if (consumed != 1) {
                 throw new InvalidInputException("This exam session is expired or already submitted.");
             }
+            if (attempts.hasAttempted(session.userId(), row.quizId)) {
+                throw new InvalidInputException("You have already completed this quiz.");
+            }
             int id = attempts.insert(session.userId(), row.quizId, finalScore, finalTotal,
                 finalPending, violations, now);
             attempts.insertAnswers(id, graded);
@@ -234,15 +237,14 @@ public class AttemptService {
 
     public List<AttemptRecord> attemptsForTeacher(Session session) {
         authz.requireTeacher(session);
-        List<Integer> ids = studentIds(session);
-        List<AttemptRecord> list = attempts.findByStudentIds(ids);
+        List<AttemptRecord> list = attempts.findForTeacher(session.userId());
         annotate(list);
         return list;
     }
 
     public List<AttemptRecord> pendingForTeacher(Session session) {
         authz.requireTeacher(session);
-        List<AttemptRecord> list = attempts.findPendingSubjective(studentIds(session));
+        List<AttemptRecord> list = attempts.findPendingForTeacher(session.userId());
         annotate(list);
         return list;
     }
@@ -267,10 +269,4 @@ public class AttemptService {
         }
     }
 
-    private List<Integer> studentIds(Session session) {
-        return new main.dao.ClassDAO().findByTeacherId(session.userId()).stream()
-            .flatMap(c -> c.getStudentIds().stream())
-            .distinct()
-            .toList();
-    }
 }

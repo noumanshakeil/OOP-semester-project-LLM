@@ -21,7 +21,7 @@ The insecure baseline is the git tag `v0-insecure`.
 | Repudiation | Integrity | “I never submitted that” / “the log was shorter” | Signed receipt (attempt id, score, signature fingerprint, chain fingerprint); append-only sequence numbers |
 | Information disclosure | Confidentiality | Copy `quizpro.db` and read the answer key | AES-256-GCM field encryption, per-quiz data key wrapped by a master key, correct answers never given to the attempt UI |
 | Denial of service | Availability | Password guessing, huge pasted answers | Lockout with a growing delay, input size caps. Not a networked service, so classic network DoS does not apply |
-| Elevation of privilege | Authorization | Student calls a teacher action, `class_id = 0` used to mean “everyone” | `Session` + `Authorizer` on every service method; unassigned quizzes are invisible to students |
+| Elevation of privilege | Authorization | Student calls a teacher action, `class_id = 0` used to mean “everyone”, a teacher opens another teacher's attempt | `Session` + `Authorizer` on every service method; unassigned quizzes are invisible; result lists are limited to quizzes the teacher owns or whose class they teach |
 
 ## Controls, CIA, and OWASP
 
@@ -104,7 +104,9 @@ SET used = 1
 WHERE token = ? AND student_id = ? AND used = 0 AND expires_at > ?
 ```
 
-inside the same transaction as the attempt insert. A second submit updates zero rows and is rejected. The on-screen timer is a display; the token expiry is the decision.
+inside the same transaction as the attempt insert. A second submit updates zero rows and is rejected. The same transaction also refuses the insert when an attempt for that student and quiz already exists, so a second live token cannot create a second row. The on-screen timer is a display; the token expiry is the decision.
+
+Moving a quiz to another class deletes the previous class link. Unassign does nothing unless the quiz is actually in that class. Removing a student writes a `QUIZ_EDIT` audit row. A teacher who later enrols that student does not receive the previous teacher's answer text.
 
 Question order and option order are shuffled from a stored seed so the attempt can be graded by question id, not by the position the student saw. The correct answer is compared as text, so a shuffled option list does not change the mark.
 

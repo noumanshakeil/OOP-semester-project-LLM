@@ -101,7 +101,7 @@ Sign up and choose **TEACHER** with no code, then with a wrong code. Both are re
 
 Stay logged in as `demo.student`. The dashboard only lists the demo class quiz. There is no class editor, no mark button, and no Integrity Center.
 
-If you want the code path as well, the test `studentCannotCallTeacherActions` calls `ClassService.createClass` with a student session and gets `Access denied.` An unassigned quiz (`class_id = 0`) is not a public quiz; that test is `unassignedQuizIsNotPublic`.
+If you want the code path as well, the test `studentCannotCallTeacherActions` calls `ClassService.createClass` with a student session and gets `Access denied.` An unassigned quiz (`class_id = 0`) is not a public quiz; that test is `unassignedQuizIsNotPublic`. Moving the demo student into a second teacher's class does not put the first teacher's answers on the new teacher's result list (`movedStudentDoesNotExposeAnswersToTheNewTeacher`). Unassign only clears a quiz that is actually in that class.
 
 ### 2.4 Take the demo quiz and keep the receipt
 
