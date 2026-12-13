@@ -1,3 +1,6 @@
 @echo off
-javac -cp ".;lib\sqlite-jdbc-3.43.2.2.jar;lib\slf4j-api-2.0.9.jar;lib\slf4j-simple-2.0.9.jar" -d . src\main\db\*.java src\main\model\*.java src\main\dao\*.java src\main\service\*.java src\main\app\*.java src\main\gui\*.java
-java -cp ".;lib\sqlite-jdbc-3.43.2.2.jar;lib\slf4j-api-2.0.9.jar;lib\slf4j-simple-2.0.9.jar" main.app.Launcher
+REM QuizSecureX — Windows launcher. Requires JDK 17+ and Maven on PATH.
+cd /d "%~dp0"
+mvn -q -DskipTests package
+if errorlevel 1 exit /b 1
+java -jar target\quizsecurex.jar %*
