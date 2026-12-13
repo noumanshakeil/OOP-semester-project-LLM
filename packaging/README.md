@@ -24,7 +24,7 @@ The script sets `JAVA_HOME` to the JDK you pass in, so Maven and jpackage use th
 | `jpackage-tmp` | `jpackage --temp`, emptied again before the portable image is built |
 | `<repo>\target` | Maven output, including `quizsecurex.jar`. `-Dproject.build.directory` does not move this, so the script reads the jar from the checkout. |
 | `dist-installer` | `QuizSecureX-Setup-<version>.exe` and the portable zip |
-| `app-image` | The unpacked runtime image that the zip is made from |
+| `app-image` | The unpacked runtime image that the zip is made from. Before that step the script deletes only `<BuildRoot>\app-image\QuizSecureX`, and only after checking the path is that folder inside `-BuildRoot`. jpackage will not overwrite an application directory that is already there. |
 
 `<version>` is read from `pom.xml`. The installer bundles its own Java runtime, adds a Start Menu entry and a desktop shortcut, installs per user (no administrator), and uses upgrade UUID `6f1e2d3c-4b5a-4968-8c7d-1a2b3c4d5e6f`. The icon is `packaging/quizsecurex.ico`.
 

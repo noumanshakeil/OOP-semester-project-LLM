@@ -206,6 +206,22 @@ try {
     }
     New-Item -ItemType Directory -Force -Path $jtmp | Out-Null
 
+    # jpackage refuses to overwrite an existing application directory.
+    # Delete only <BuildRoot>\app-image\QuizSecureX, never a sibling or a parent.
+    $rootFull = $BuildRoot.TrimEnd('\')
+    $staleImage = [System.IO.Path]::GetFullPath((Join-Path (Join-Path $rootFull "app-image") "QuizSecureX"))
+    $insideRoot = $staleImage.StartsWith($rootFull + '\', [System.StringComparison]::OrdinalIgnoreCase)
+    $leaf = [System.IO.Path]::GetFileName($staleImage)
+    $parentName = [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($staleImage))
+    if (-not $insideRoot -or $leaf -ne "QuizSecureX" -or $parentName -ne "app-image") {
+        throw "Refusing to delete '$staleImage'. Only <BuildRoot>\app-image\QuizSecureX may be removed."
+    }
+    Assert-Allowed $staleImage "app-image"
+    if (Test-Path -LiteralPath $staleImage) {
+        Write-Host "Removing previous app-image $staleImage"
+        Remove-Item -LiteralPath $staleImage -Recurse -Force
+    }
+
     Write-Host "jpackage app-image -> $imageRoot"
     & $jpackage @common --type app-image --dest $imageRoot
     if ($LASTEXITCODE -ne 0) { throw "jpackage app-image failed with exit code $LASTEXITCODE" }
