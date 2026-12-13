@@ -19,6 +19,11 @@ public class IntegrityService {
     private final AuditLog audit = new AuditLog();
     private final ResultSigner signer = new ResultSigner();
 
+    public List<AuditLog.Preview> chain(Session session) {
+        authz.requireTeacher(session);
+        return audit.preview();
+    }
+
     public ChainReport verifyChain(Session session) {
         authz.requireTeacher(session);
         ChainReport report = audit.verify();

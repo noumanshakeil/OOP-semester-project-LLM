@@ -60,6 +60,7 @@ public class QuizAttemptFrame extends JFrame {
 
     // ── UI refs ───────────────────────────────────────────────────────────
     private JLabel       timerLabel;
+    private TimerRing    timerRing;
     private JLabel       qCounterLabel;
     private JProgressBar progressBar;
     private JPanel       questionCard;
@@ -148,13 +149,19 @@ public class QuizAttemptFrame extends JFrame {
         centre.add(UITheme.badge("🛡  Anti-Cheat Active",
             new Color(255, 71, 87, 40), new Color(255, 150, 150)));
 
-        timerLabel = new JLabel("⏱  " + formatTime(secondsLeft));
-        timerLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        timerLabel.setForeground(new Color(0x90E0FF));
+        timerRing = new TimerRing();
+        timerRing.setRemaining(secondsLeft, paper.getTimeLimitSeconds());
+        timerLabel = new JLabel(formatTime(secondsLeft));
+        timerLabel.setFont(UITheme.MONO_FONT.deriveFont(Font.BOLD, 13f));
+        timerLabel.setForeground(new Color(0xC9F6FF));
+        JPanel clock = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        clock.setOpaque(false);
+        clock.add(timerRing);
+        clock.add(timerLabel);
 
         h.add(title,      BorderLayout.WEST);
         h.add(centre,     BorderLayout.CENTER);
-        h.add(timerLabel, BorderLayout.EAST);
+        h.add(clock,      BorderLayout.EAST);
         return h;
     }
 
@@ -859,41 +866,12 @@ public class QuizAttemptFrame extends JFrame {
 
     private void showResultDialog(Receipt result, boolean autoSubmit) {
         double pct   = result.percentage();
-        String grade = pct >= 90 ? "Excellent! 🏆"
-                     : pct >= 70 ? "Good job! 👍"
-                     : pct >= 50 ? "Passing ✔"
-                     :             "Keep practising 💪";
+        String grade = pct >= 90 ? "Excellent"
+                     : pct >= 70 ? "Good"
+                     : pct >= 50 ? "Passing"
+                     :             "Needs another look";
 
-        String pendingNote = result.hasPending()
-            ? "<p style='color:#FFB300;font-size:12pt;margin:10px 0 0;'>"
-              + "⏳  " + result.pendingMarks + " mark"
-              + (result.pendingMarks == 1 ? "" : "s")
-              + " pending — your teacher will mark your written answers.</p>"
-            : "";
-
-        String cheatNote = autoSubmit
-            ? "<p style='color:#FF4757;font-weight:bold;margin:8px 0 0;'>"
-              + "⚠  Auto-submitted due to " + violations + " tab-switch violation"
-              + (violations == 1 ? "" : "s") + ".</p>"
-            : "";
-
-        String msg = "<html><div style='font-family:Segoe UI;text-align:center;'>"
-            + "<h2 style='margin:0;'>Quiz Complete!</h2>"
-            + "<p style='color:gray;margin:4px 0 14px;'>Here is how you did:</p>"
-            + "<h1 style='font-size:36pt;margin:4px 0;color:#3D6FFF;'>"
-            + result.score + " / " + result.totalMarks + "</h1>"
-            + "<p style='font-size:14pt;margin:4px 0;'>"
-            + String.format("%.1f", pct) + "% (MCQ only)</p>"
-            + "<p style='font-size:13pt;margin:8px 0 0;'>" + grade + "</p>"
-            + pendingNote + cheatNote
-            + "<p style='font-size:11pt;margin:12px 0 0;color:#333;'>"
-            + "Receipt #" + result.attemptId
-            + "<br>Signature " + result.signatureFingerprint
-            + "<br>Chain " + result.chainFingerprint + "</p>"
-            + "</div></html>";
-
-        JOptionPane.showMessageDialog(this, msg, "Your Result",
-            autoSubmit ? JOptionPane.WARNING_MESSAGE : JOptionPane.INFORMATION_MESSAGE);
+        ReceiptDialog.show(this, result, autoSubmit, grade);
 
         dispose();
         new StudentDashboardFrame(session);
@@ -906,7 +884,8 @@ public class QuizAttemptFrame extends JFrame {
     private void startTimer() {
         countdownTimer = new Timer(1000, e -> {
             secondsLeft--;
-            timerLabel.setText("⏱  " + formatTime(secondsLeft));
+            timerLabel.setText(formatTime(secondsLeft));
+            timerRing.setRemaining(secondsLeft, paper.getTimeLimitSeconds());
             if (secondsLeft <= 30) timerLabel.setForeground(UITheme.DANGER);
             if (secondsLeft <= 0) {
                 stopTimer();

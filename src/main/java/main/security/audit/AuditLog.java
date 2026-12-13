@@ -29,6 +29,27 @@ public final class AuditLog {
         }
     }
 
+    /** Display row for the Integrity Center. The MAC key is not included. */
+    public static final class Preview {
+        public final long seq;
+        public final String event;
+        public final String fingerprint;
+
+        public Preview(long seq, String event, String fingerprint) {
+            this.seq = seq;
+            this.event = event;
+            this.fingerprint = fingerprint;
+        }
+    }
+
+    public List<Preview> preview() {
+        List<Preview> out = new ArrayList<>();
+        for (Row row : loadAll()) {
+            out.add(new Preview(row.seq, row.eventType, SecurityUtil.fingerprint(row.hmac)));
+        }
+        return out;
+    }
+
     private static final class Row {
         long seq;
         long ts;

@@ -209,17 +209,35 @@ public class StudentDashboardFrame extends JFrame {
      */
     private JPanel buildQuizCard(Quiz quiz, boolean done) {
         JPanel wrapper = new JPanel(new BorderLayout()) {
+            private float tilt;
+            {
+                addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
+                    @Override public void mouseMoved(java.awt.event.MouseEvent e) {
+                        if (Motion.reduced() || getWidth() == 0) return;
+                        tilt = ((e.getX() / (float) getWidth()) - 0.5f) * 0.08f;
+                        repaint();
+                    }
+                });
+                addMouseListener(new java.awt.event.MouseAdapter() {
+                    @Override public void mouseExited(java.awt.event.MouseEvent e) {
+                        tilt = 0f;
+                        repaint();
+                    }
+                });
+            }
             @Override protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                                     RenderingHints.VALUE_ANTIALIAS_ON);
-                for (int i = 5; i >= 1; i--) {
-                    g2.setColor(new Color(0, 0, 60, done ? 3 : 6));
-                    g2.fillRoundRect(i, i, getWidth()-i, getHeight()-i, 18, 18);
+                if (tilt != 0f) g2.rotate(tilt, getWidth() / 2.0, getHeight() / 2.0);
+                for (int i = 6; i >= 1; i--) {
+                    g2.setColor(new Color(0, 0, 0, done ? 18 : 28));
+                    g2.fillRoundRect(i, i + 2, getWidth()-i, getHeight()-i, 18, 18);
                 }
-                // Slightly grey background for completed cards
-                g2.setColor(done ? new Color(0xF8F9FC) : UITheme.SURFACE);
-                g2.fillRoundRect(0, 0, getWidth()-5, getHeight()-5, 18, 18);
+                g2.setColor(done ? new Color(0x12182A) : UITheme.SURFACE);
+                g2.fillRoundRect(0, 0, getWidth()-6, getHeight()-6, 18, 18);
+                g2.setColor(done ? UITheme.BORDER : UITheme.PRIMARY);
+                g2.drawRoundRect(0, 0, getWidth()-7, getHeight()-7, 18, 18);
                 g2.dispose();
             }
         };

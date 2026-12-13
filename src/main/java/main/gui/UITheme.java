@@ -1,7 +1,9 @@
 package main.gui;
 
+import com.formdev.flatlaf.FlatDarkLaf;
 import java.awt.*;
 import java.awt.geom.RoundRectangle2D;
+import java.io.InputStream;
 import javax.swing.*;
 import javax.swing.border.AbstractBorder;
 
@@ -15,39 +17,66 @@ public class UITheme {
     // ───────────────────────────────────────────────────────────────────
     //  PALETTE
     // ───────────────────────────────────────────────────────────────────
-    public static final Color BG             = new Color(0xF0F4FF);
-    public static final Color SIDEBAR_BG     = new Color(0x0F1535);
-    public static final Color SIDEBAR_HOVER  = new Color(0x1E2A50);
-    public static final Color PRIMARY        = new Color(0x3D6FFF);
-    public static final Color PRIMARY_DARK   = new Color(0x1A3FB7);
-    public static final Color ACCENT         = new Color(0x845EFF);
-    public static final Color SURFACE        = Color.WHITE;
-    public static final Color TEXT           = new Color(0x1C2035);
-    public static final Color TEXT_MUTED     = new Color(0x8A92A8);
-    public static final Color SUCCESS        = new Color(0x00C48C);
-    public static final Color DANGER         = new Color(0xFF4757);
-    public static final Color WARNING        = new Color(0xFFB300);
-    public static final Color BORDER         = new Color(0xDDE4FF);
-    public static final Color QUIZ_CARD_BG   = new Color(0xF7F9FF);
+    public static final Color BG             = new Color(0x0E1324);
+    public static final Color SIDEBAR_BG     = new Color(0x090D18);
+    public static final Color SIDEBAR_HOVER  = new Color(0x1A2340);
+    public static final Color PRIMARY        = new Color(0x7AA2FF);
+    public static final Color PRIMARY_DARK   = new Color(0x16306E);
+    public static final Color ACCENT         = new Color(0x3EE0C5);
+    public static final Color SURFACE        = new Color(0x171E33);
+    public static final Color FIELD          = new Color(0x12182A);
+    public static final Color TEXT           = new Color(0xE7ECF8);
+    public static final Color TEXT_MUTED     = new Color(0xB7C0D8);
+    public static final Color SUCCESS        = new Color(0x3DDC97);
+    public static final Color DANGER         = new Color(0xFF5D6C);
+    public static final Color WARNING        = new Color(0xFFC14D);
+    public static final Color BORDER         = new Color(0x2C3654);
+    public static final Color QUIZ_CARD_BG   = new Color(0x141A2E);
 
     // ───────────────────────────────────────────────────────────────────
     //  TYPOGRAPHY
     // ───────────────────────────────────────────────────────────────────
-    public static final Font DISPLAY_FONT  = new Font("Segoe UI", Font.BOLD,   36);
-    public static final Font TITLE_FONT    = new Font("Segoe UI", Font.BOLD,   24);
-    public static final Font HEADING_FONT  = new Font("Segoe UI", Font.BOLD,   18);
-    public static final Font SUBHEAD_FONT  = new Font("Segoe UI", Font.BOLD,   15);
-    public static final Font BODY_FONT     = new Font("Segoe UI", Font.PLAIN,  14);
-    public static final Font SMALL_FONT    = new Font("Segoe UI", Font.PLAIN,  12);
-    public static final Font BUTTON_FONT   = new Font("Segoe UI", Font.BOLD,   14);
-    public static final Font SIDEBAR_FONT  = new Font("Segoe UI", Font.BOLD,   13);
-    public static final Font MONO_FONT     = new Font("Consolas",  Font.PLAIN,  13);
+    public static final Font DISPLAY_FONT;
+    public static final Font TITLE_FONT;
+    public static final Font HEADING_FONT;
+    public static final Font SUBHEAD_FONT;
+    public static final Font BODY_FONT;
+    public static final Font SMALL_FONT;
+    public static final Font BUTTON_FONT;
+    public static final Font SIDEBAR_FONT;
+    public static final Font MONO_FONT;
+
+    static {
+        Font text = loadFace("/fonts/Inter-Regular.ttf");
+        Font strong = loadFace("/fonts/Inter-SemiBold.ttf");
+        Font mono = loadFace("/fonts/JetBrainsMono-Regular.ttf");
+        DISPLAY_FONT = strong.deriveFont(34f);
+        TITLE_FONT   = strong.deriveFont(24f);
+        HEADING_FONT = strong.deriveFont(18f);
+        SUBHEAD_FONT = strong.deriveFont(15f);
+        BODY_FONT    = text.deriveFont(14f);
+        SMALL_FONT   = text.deriveFont(12f);
+        BUTTON_FONT  = strong.deriveFont(14f);
+        SIDEBAR_FONT = strong.deriveFont(13f);
+        MONO_FONT    = mono.deriveFont(12f);
+    }
+
+    private static Font loadFace(String resource) {
+        try (InputStream in = UITheme.class.getResourceAsStream(resource)) {
+            if (in == null) return new Font(Font.SANS_SERIF, Font.PLAIN, 14);
+            Font font = Font.createFont(Font.TRUETYPE_FONT, in);
+            GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
+            return font;
+        } catch (Exception e) {
+            return new Font(Font.SANS_SERIF, Font.PLAIN, 14);
+        }
+    }
 
     // ───────────────────────────────────────────────────────────────────
     //  BUTTONS
     // ───────────────────────────────────────────────────────────────────
     public static JButton primaryBtn(String text)   { return roundBtn(text, PRIMARY,   Color.WHITE); }
-    public static JButton secondaryBtn(String text) { return roundBtn(text, new Color(0xE8EEFF), PRIMARY); }
+    public static JButton secondaryBtn(String text) { return roundBtn(text, new Color(0x243049), TEXT); }
     public static JButton dangerBtn(String text)    { return roundBtn(text, DANGER,    Color.WHITE); }
     public static JButton successBtn(String text)   { return roundBtn(text, SUCCESS,   Color.WHITE); }
     public static JButton accentBtn(String text)    { return roundBtn(text, ACCENT,    Color.WHITE); }
@@ -115,7 +144,7 @@ public class UITheme {
 
     private static void styleInput(JTextField f) {
         f.setFont(BODY_FONT);
-        f.setBackground(SURFACE);
+        f.setBackground(FIELD);
         f.setForeground(TEXT);
         f.setCaretColor(PRIMARY);
         f.setBorder(BorderFactory.createCompoundBorder(
@@ -160,6 +189,8 @@ public class UITheme {
                 }
                 g2.setColor(SURFACE);
                 g2.fillRoundRect(0, 0, getWidth() - 6, getHeight() - 6, 20, 20);
+                g2.setColor(BORDER);
+                g2.drawRoundRect(0, 0, getWidth() - 7, getHeight() - 7, 20, 20);
                 g2.dispose();
             }
         };
@@ -182,7 +213,7 @@ public class UITheme {
                 super.paintComponent(g);
             }
         };
-        l.setFont(new Font("Segoe UI", Font.BOLD, 11));
+        l.setFont(SMALL_FONT.deriveFont(Font.BOLD, 11f));
         l.setForeground(fg);
         l.setOpaque(false);
         l.setBorder(BorderFactory.createEmptyBorder(3, 10, 3, 10));
@@ -269,22 +300,34 @@ public class UITheme {
     // ───────────────────────────────────────────────────────────────────
     public static void apply() {
         try {
-            for (UIManager.LookAndFeelInfo info : UIManager.getInstalledLookAndFeels()) {
-                if ("Nimbus".equals(info.getName())) {
-                    UIManager.setLookAndFeel(info.getClassName());
-                    break;
-                }
-            }
+            FlatDarkLaf.setup();
         } catch (Exception ignored) {}
-        UIManager.put("Panel.background",          BG);
-        UIManager.put("OptionPane.background",     SURFACE);
-        UIManager.put("OptionPane.messageFont",    BODY_FONT);
-        UIManager.put("OptionPane.buttonFont",     BUTTON_FONT);
-        UIManager.put("ScrollPane.background",     BG);
-        UIManager.put("Viewport.background",       BG);
-        UIManager.put("ComboBox.font",             BODY_FONT);
-        UIManager.put("RadioButton.font",          BODY_FONT);
-        UIManager.put("CheckBox.font",             BODY_FONT);
+        UIManager.put("defaultFont", BODY_FONT);
+        UIManager.put("Component.arc", 14);
+        UIManager.put("Button.arc", 12);
+        UIManager.put("TextComponent.arc", 10);
+        UIManager.put("Component.focusWidth", 1);
+        UIManager.put("Component.arrowType", "chevron");
+        UIManager.put("@accentColor", PRIMARY);
+        UIManager.put("Component.accentColor", PRIMARY);
+        UIManager.put("Panel.background", BG);
+        UIManager.put("OptionPane.background", SURFACE);
+        UIManager.put("OptionPane.messageForeground", TEXT);
+        UIManager.put("OptionPane.messageFont", BODY_FONT);
+        UIManager.put("OptionPane.buttonFont", BUTTON_FONT);
+        UIManager.put("ScrollPane.background", BG);
+        UIManager.put("Viewport.background", BG);
+        UIManager.put("Table.background", SURFACE);
+        UIManager.put("Table.foreground", TEXT);
+        UIManager.put("Table.selectionBackground", new Color(0x24345C));
+        UIManager.put("Table.selectionForeground", TEXT);
+        UIManager.put("Table.gridColor", BORDER);
+        UIManager.put("ScrollBar.width", 10);
+        UIManager.put("ComboBox.font", BODY_FONT);
+        UIManager.put("RadioButton.font", BODY_FONT);
+        UIManager.put("CheckBox.font", BODY_FONT);
+        UIManager.put("Label.font", BODY_FONT);
+        UIManager.put("Button.font", BUTTON_FONT);
     }
 
     // ───────────────────────────────────────────────────────────────────

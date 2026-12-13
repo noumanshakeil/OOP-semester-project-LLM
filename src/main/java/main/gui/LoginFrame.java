@@ -2,6 +2,9 @@ package main.gui;
 
 import java.awt.*;
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import main.exceptions.LockoutException;
 import main.security.auth.KeystrokeSample;
 import main.security.authz.RiskLevel;
 import main.security.authz.Session;
@@ -18,14 +21,17 @@ public class LoginFrame extends JFrame {
     private JTextField     usernameField;
     private JPasswordField passwordField;
     private JLabel         statusLabel;
+    private StrengthMeter  strengthMeter;
+    private JCheckBox      reduceMotion;
+    private Timer          lockTimer;
 
     private final AuthService authService = new AuthService();
     private final PasswordTimingCapture typing = new PasswordTimingCapture();
 
     public LoginFrame() {
-        setTitle("QuizPro");
-        setSize(860, 560);
-        setMinimumSize(new Dimension(700, 480));
+        setTitle("QuizSecureX");
+        setSize(980, 640);
+        setMinimumSize(new Dimension(860, 560));
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
 
@@ -40,57 +46,43 @@ public class LoginFrame extends JFrame {
 
     // ── Left brand panel ────────────────────────────────────────────────
     private JPanel buildBrandPanel() {
-        JPanel panel = UITheme.gradientPanel(UITheme.SIDEBAR_BG, UITheme.PRIMARY_DARK);
+        NetworkBackground panel = new NetworkBackground();
         panel.setLayout(new GridBagLayout());
 
         JPanel inner = new JPanel();
         inner.setOpaque(false);
         inner.setLayout(new BoxLayout(inner, BoxLayout.Y_AXIS));
-        inner.setMaximumSize(new Dimension(280, 400));
+        inner.setMaximumSize(new Dimension(320, 420));
 
-        // icon
-        JLabel icon = new JLabel("📚", JLabel.CENTER);
-        icon.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 72));
-        icon.setAlignmentX(Component.CENTER_ALIGNMENT);
+        ShieldMark shield = new ShieldMark();
+        shield.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        // app name
-        JLabel name = new JLabel("QuizPro", JLabel.CENTER);
+        JLabel name = new JLabel("QuizSecureX", JLabel.CENTER);
         name.setFont(UITheme.DISPLAY_FONT);
         name.setForeground(Color.WHITE);
         name.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        // tagline
         JLabel tag = new JLabel(
-            "<html><div style='text-align:center;'>"
-            + "Smart quizzes for<br>classrooms that move fast"
+            "<html><div style='text-align:center;color:#D5DCF0;'>"
+            + "Signed results. An audit chain you can see.<br>A quiz that stays on this machine."
             + "</div></html>", JLabel.CENTER);
-        tag.setFont(new Font("Segoe UI", Font.PLAIN, 14));
-        tag.setForeground(new Color(255, 255, 255, 160));
+        tag.setFont(UITheme.BODY_FONT);
         tag.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        // feature chips
         JPanel chips = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 4));
         chips.setOpaque(false);
-        for (String f : new String[]{"MCQ", "Subjective", "Live Timer"}) {
-            JLabel chip = new JLabel(f);
-            chip.setFont(new Font("Segoe UI", Font.BOLD, 11));
-            chip.setForeground(new Color(255, 255, 255, 200));
-            chip.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(255, 255, 255, 60), 1, true),
-                BorderFactory.createEmptyBorder(3, 10, 3, 10)
-            ));
-            chips.add(chip);
+        for (String f : new String[]{"Signed scores", "HMAC chain", "Exam token"}) {
+            chips.add(UITheme.badge(f, new Color(62, 224, 197, 36), UITheme.ACCENT));
         }
         chips.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        inner.add(icon);
-        inner.add(Box.createVerticalStrut(10));
+        inner.add(shield);
+        inner.add(Box.createVerticalStrut(8));
         inner.add(name);
-        inner.add(Box.createVerticalStrut(10));
+        inner.add(Box.createVerticalStrut(8));
         inner.add(tag);
-        inner.add(Box.createVerticalStrut(18));
+        inner.add(Box.createVerticalStrut(16));
         inner.add(chips);
-
         panel.add(inner);
         return panel;
     }
@@ -102,12 +94,11 @@ public class LoginFrame extends JFrame {
 
         JPanel card = UITheme.card();
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setPreferredSize(new Dimension(340, 420));
+        card.setPreferredSize(new Dimension(360, 520));
 
-        // heading
-        JLabel heading = UITheme.headingLabel("Welcome back 👋");
+        JLabel heading = UITheme.headingLabel("Sign in");
         heading.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JLabel sub = UITheme.mutedLabel("Sign in to continue to QuizPro");
+        JLabel sub = UITheme.mutedLabel("Teacher and student accounts stay on this computer.");
         sub.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         // username
@@ -124,8 +115,18 @@ public class LoginFrame extends JFrame {
         passwordField.setAlignmentX(Component.LEFT_ALIGNMENT);
         passwordField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
         passwordField.addKeyListener(typing);
+        strengthMeter = new StrengthMeter();
+        strengthMeter.setAlignmentX(Component.LEFT_ALIGNMENT);
+        strengthMeter.setMaximumSize(new Dimension(Integer.MAX_VALUE, 8));
+        passwordField.getDocument().addDocumentListener(new DocumentListener() {
+            private void refresh() {
+                strengthMeter.setPassword(passwordField.getPassword());
+            }
+            @Override public void insertUpdate(DocumentEvent e) { refresh(); }
+            @Override public void removeUpdate(DocumentEvent e) { refresh(); }
+            @Override public void changedUpdate(DocumentEvent e) { refresh(); }
+        });
 
-        // status
         statusLabel = UITheme.colorLabel(" ", UITheme.DANGER);
         statusLabel.setFont(UITheme.SMALL_FONT);
         statusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -149,12 +150,24 @@ public class LoginFrame extends JFrame {
         card.add(pLabel);
         card.add(Box.createVerticalStrut(6));
         card.add(passwordField);
+        card.add(Box.createVerticalStrut(8));
+        card.add(strengthMeter);
         card.add(Box.createVerticalStrut(6));
         card.add(statusLabel);
+
+        reduceMotion = new JCheckBox("Reduce motion");
+        reduceMotion.setOpaque(false);
+        reduceMotion.setForeground(UITheme.TEXT_MUTED);
+        reduceMotion.setFont(UITheme.SMALL_FONT);
+        reduceMotion.setSelected(Motion.reduced());
+        reduceMotion.setAlignmentX(Component.LEFT_ALIGNMENT);
+        reduceMotion.addActionListener(e -> Motion.setReduced(reduceMotion.isSelected()));
         card.add(Box.createVerticalStrut(6));
         card.add(loginBtn);
         card.add(Box.createVerticalStrut(8));
         card.add(signupBtn);
+        card.add(Box.createVerticalStrut(10));
+        card.add(reduceMotion);
 
         bg.add(card);
 
@@ -169,11 +182,12 @@ public class LoginFrame extends JFrame {
     private void handleLogin() {
         String u = usernameField.getText().trim();
         char[] p = passwordField.getPassword();
+        statusLabel.setForeground(UITheme.DANGER);
         statusLabel.setText(" ");
 
         if (u.isEmpty() || p.length == 0) {
             SecurityUtil.wipe(p);
-            statusLabel.setText("⚠  Please fill in all fields.");
+            statusLabel.setText("Fill in both fields.");
             return;
         }
 
@@ -194,20 +208,44 @@ public class LoginFrame extends JFrame {
             dispose();
             if (session.isStudent()) new StudentDashboardFrame(session);
             else new TeacherDashboardFrame(session);
+        } catch (LockoutException ex) {
+            typing.reset();
+            startLockCountdown(ex);
         } catch (RuntimeException ex) {
             typing.reset();
-            statusLabel.setText("✗  " + ErrorDialog.safeText(ex));
+            stopLockCountdown();
+            statusLabel.setText(ErrorDialog.safeText(ex));
         }
+    }
+
+    private void startLockCountdown(LockoutException ex) {
+        stopLockCountdown();
+        lockTimer = new Timer(200, e -> {
+            long left = ex.lockedUntil - System.currentTimeMillis();
+            if (left <= 0) {
+                statusLabel.setText("You can try to sign in again.");
+                ((Timer) e.getSource()).stop();
+            } else {
+                statusLabel.setText("Locked for " + ((left + 999) / 1000) + "s. " + ex.getMessage());
+            }
+        });
+        lockTimer.setInitialDelay(0);
+        lockTimer.start();
+    }
+
+    private void stopLockCountdown() {
+        if (lockTimer != null) lockTimer.stop();
     }
 
     private void handleSignup() {
         String u = usernameField.getText().trim();
         char[] p = passwordField.getPassword();
+        statusLabel.setForeground(UITheme.DANGER);
         statusLabel.setText(" ");
 
         if (u.isEmpty() || p.length == 0) {
             SecurityUtil.wipe(p);
-            statusLabel.setText("⚠  Please fill in all fields.");
+            statusLabel.setText("Fill in both fields.");
             return;
         }
 
@@ -235,14 +273,12 @@ public class LoginFrame extends JFrame {
         try {
             authService.signup(u, p, role, invite);
             typing.reset();
-            JOptionPane.showMessageDialog(
-                this,
-                "Account created! You can now sign in.",
-                "Success ✓",
-                JOptionPane.INFORMATION_MESSAGE
-            );
+            statusLabel.setForeground(UITheme.SUCCESS);
+            statusLabel.setText("Account created. You can sign in.");
+            Toast.show(this, "Account created. You can sign in.");
         } catch (RuntimeException ex) {
-            statusLabel.setText("✗  " + ErrorDialog.safeText(ex));
+            statusLabel.setForeground(UITheme.DANGER);
+            statusLabel.setText(ErrorDialog.safeText(ex));
         }
     }
 }

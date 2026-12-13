@@ -7,6 +7,7 @@ import java.awt.FlowLayout;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -57,7 +58,15 @@ public class IntegrityCenterPanel extends JPanel {
         body.removeAll();
         try {
             ChainReport report = integrity.verifyChain(session);
-            body.add(summary(report), BorderLayout.NORTH);
+            JPanel north = new JPanel();
+            north.setOpaque(false);
+            north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+            north.add(summary(report));
+            north.add(Box.createVerticalStrut(12));
+            ChainStrip strip = new ChainStrip();
+            strip.show(integrity.chain(session), report.firstBadSeq, report.ok);
+            north.add(UITheme.scrollPane(strip));
+            body.add(north, BorderLayout.NORTH);
             body.add(UITheme.scrollPane(resultsTable()), BorderLayout.CENTER);
             body.add(receiptRow(), BorderLayout.SOUTH);
         } catch (RuntimeException ex) {

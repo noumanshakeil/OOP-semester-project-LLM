@@ -4,6 +4,7 @@ import main.dao.UserDAO;
 import main.db.DatabaseManager;
 import main.exceptions.AuthenticationException;
 import main.exceptions.InvalidInputException;
+import main.exceptions.LockoutException;
 import main.model.Student;
 import main.model.Teacher;
 import main.model.User;
@@ -41,27 +42,27 @@ public class AuthService {
         try {
             if (username == null || username.isBlank() || password.length == 0) {
                 hasher.matches(password, null);
-                fail(null, username, false);
+                fail(null, username, false, 0);
             }
             UserDAO.AuthRow row = users.findAuth(username.trim());
             if (row == null) {
                 hasher.matches(password, null);
-                fail(null, username, false);
+                fail(null, username, false, 0);
             }
             long now = System.currentTimeMillis();
             if (row.lockedUntil > now) {
                 hasher.matches(password, row.passwordHash);
-                fail(row, username, true);
+                fail(row, username, true, row.lockedUntil);
             }
             if (!hasher.matches(password, row.passwordHash)) {
                 int failures = row.failures + 1;
                 if (failures >= LockoutPolicy.THRESHOLD) {
                     long until = now + LockoutPolicy.delayMillis(failures);
                     users.setLockout(row.id, failures, until);
-                    fail(row, username, true);
+                    fail(row, username, true, until);
                 }
                 users.setLockout(row.id, failures, 0);
-                fail(row, username, false);
+                fail(row, username, false, 0);
             }
             users.setLockout(row.id, 0, 0);
 
@@ -79,8 +80,9 @@ public class AuthService {
                     "user=" + row.id + ";signal=high"));
                 DatabaseManager.tx(() -> audit.append(AuditEventType.LOCKOUT, null,
                     "user=" + row.id + ";reason=keystroke"));
-                throw new AuthenticationException(
-                    "Sign-in blocked by a behavioural check. Try again later.");
+                throw new LockoutException(
+                    "Sign-in blocked by a behavioural check. Try again later.",
+                    now + 60_000L);
             }
             if (risk == RiskLevel.MEDIUM) {
                 String signal = sample != null && sample.kind == KeystrokeSample.Kind.PASTED
@@ -169,11 +171,12 @@ public class AuthService {
         }
     }
 
-    private void fail(UserDAO.AuthRow row, String username, boolean locked) {
+    private void fail(UserDAO.AuthRow row, String username, boolean locked, long lockedUntil) {
         String who = row == null ? "unknown" : ("id=" + row.id);
         DatabaseManager.tx(() -> audit.append(
             locked ? AuditEventType.LOCKOUT : AuditEventType.LOGIN_FAILURE,
             null, who + ";name=" + (username == null ? "" : username.trim())));
-        throw new AuthenticationException(locked ? LOCKED : GENERIC);
+        if (locked) throw new LockoutException(LOCKED, lockedUntil);
+        throw new AuthenticationException(GENERIC);
     }
 }
