@@ -98,6 +98,44 @@ public class AttemptDAO {
         }
     }
 
+    public void setAnomaly(int attemptId, String notes) {
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(
+                "UPDATE attempts SET anomaly_notes = ? WHERE id = ?")) {
+            ps.setString(1, notes == null ? "" : notes);
+            ps.setInt(2, attemptId);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw DatabaseException.safe("save anomaly note", e);
+        }
+    }
+
+    public boolean sameAnswersExist(int quizId, int studentId, List<GradedAnswer> mine) {
+        String mineKey = answerKey(mine);
+        String sql = "SELECT a.id FROM attempts a WHERE a.quiz_id = ? AND a.student_id <> ?";
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
+            ps.setInt(1, quizId);
+            ps.setInt(2, studentId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    if (mineKey.equals(answerKey(answers(rs.getInt(1))))) return true;
+                }
+            }
+        } catch (SQLException e) {
+            throw DatabaseException.safe("compare answers", e);
+        }
+        return false;
+    }
+
+    private static String answerKey(List<GradedAnswer> answers) {
+        List<GradedAnswer> copy = new ArrayList<>(answers);
+        copy.sort(java.util.Comparator.comparingInt(a -> a.questionId));
+        StringBuilder sb = new StringBuilder();
+        for (GradedAnswer a : copy) {
+            sb.append(a.questionId).append('=').append(a.text).append('\n');
+        }
+        return sb.toString();
+    }
+
     public void saveSignature(int attemptId, byte[] signature, String signerType, int signerId,
                               long auditSeq, byte[] chainHmac) {
         String sql = "UPDATE attempts SET signature = ?, signer_type = ?, signer_id = ?, audit_seq = ?, chain_hmac = ? "
@@ -350,6 +388,8 @@ public class AttemptDAO {
         AttemptRecord record = new AttemptRecord(
             h.id, h.studentId, studentName, h.quizId, quizTitle, answers,
             new Result(h.score, h.total, h.pending), h.violations, h.attemptedAt);
+        String notes = rs.getString("anomaly_notes");
+        record.setAnomaly(notes == null ? "" : notes);
         record.setIntegrity(
             h.signature == null ? "UNSIGNED" : "UNCHECKED",
             h.signerType,

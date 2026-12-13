@@ -20,6 +20,7 @@ public class AttemptRecord {
     private String               signatureStatus = "UNSIGNED";
     private String               signerType = "";
     private String               fingerprint = "";
+    private String               anomalyNotes = "";
 
     /** Constructor used when saving a new attempt. */
     public AttemptRecord(int studentId, String studentName,
@@ -66,6 +67,11 @@ public class AttemptRecord {
     public String               getSignatureStatus() { return signatureStatus; }
     public String               getSignerType()  { return signerType; }
     public String               getFingerprint() { return fingerprint; }
+    public String               getAnomalyNotes() { return anomalyNotes; }
+
+    public void setAnomaly(String notes) {
+        this.anomalyNotes = notes == null ? "" : notes;
+    }
 
     public void setIntegrity(String status, String signerType, String fingerprint) {
         this.signatureStatus = status == null ? "UNSIGNED" : status;

@@ -37,7 +37,7 @@ import main.utils.SecurityUtil;
  */
 public final class AppKeyStore {
 
-    public static final String DEFAULT_INVITE = "TEACH-QUIZ-2026";
+    private static final char[] INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
 
     private static final String MASTER = "master-kek";
     private static final String AUDIT = "audit-hmac";
@@ -52,7 +52,7 @@ public final class AppKeyStore {
         public final SecretKey auditMac;
         public final PrivateKey systemPrivate;
         public final PublicKey systemPublic;
-        public final String teacherInvite;
+        String teacherInvite;
 
         Keys(SecretKey master, SecretKey auditMac, PrivateKey systemPrivate,
              PublicKey systemPublic, String teacherInvite) {
@@ -220,14 +220,75 @@ public final class AppKeyStore {
         }
         String invite = props.getProperty("teacher.invite");
         if (invite == null || invite.isBlank()) {
-            invite = DEFAULT_INVITE;
+            invite = newInviteCode();
             props.setProperty("teacher.invite", invite);
-            try (OutputStream out = Files.newOutputStream(AppHome.config())) {
-                props.store(out, "QuizSecureX local configuration. Not stored in the database.");
+            if (props.getProperty("teacher.invite.announced") == null) {
+                props.setProperty("teacher.invite.announced", "false");
             }
-            AppHome.restrict(AppHome.config());
+            storeProps(props);
         }
         return invite;
+    }
+
+    /** Code for this install. Generated on first use and kept only in the app-data folder. */
+    public static String currentInvite() {
+        return get().teacherInvite;
+    }
+
+    public static boolean needsAnnouncement() {
+        return !"true".equalsIgnoreCase(prop("teacher.invite.announced"));
+    }
+
+    public static void markAnnounced() {
+        Properties props = loadProps();
+        props.setProperty("teacher.invite.announced", "true");
+        storeProps(props);
+    }
+
+    /** Replaces the invite. The caller writes the audit event and must not log the new code. */
+    public static synchronized String regenerateInvite() {
+        String code = newInviteCode();
+        Properties props = loadProps();
+        props.setProperty("teacher.invite", code);
+        props.setProperty("teacher.invite.announced", "true");
+        storeProps(props);
+        get().teacherInvite = code;
+        return code;
+    }
+
+    static String newInviteCode() {
+        byte[] raw = SecurityUtil.randomBytes(12);
+        StringBuilder sb = new StringBuilder(14);
+        for (int i = 0; i < 12; i++) {
+            if (i > 0 && i % 4 == 0) sb.append('-');
+            sb.append(INVITE_ALPHABET[raw[i] & 31]);
+        }
+        return sb.toString();
+    }
+
+    private static String prop(String key) {
+        return loadProps().getProperty(key);
+    }
+
+    private static Properties loadProps() {
+        Properties props = new Properties();
+        if (Files.exists(AppHome.config())) {
+            try (InputStream in = Files.newInputStream(AppHome.config())) {
+                props.load(in);
+            } catch (IOException e) {
+                throw new IllegalStateException("Could not read local configuration.", e);
+            }
+        }
+        return props;
+    }
+
+    private static void storeProps(Properties props) {
+        try (OutputStream out = Files.newOutputStream(AppHome.config())) {
+            props.store(out, "QuizSecureX local configuration. Not stored in the database.");
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not write local configuration.", e);
+        }
+        AppHome.restrict(AppHome.config());
     }
 
     /** Java's Ed25519 PKCS#8 ends with a 32-byte seed. */

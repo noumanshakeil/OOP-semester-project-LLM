@@ -13,6 +13,7 @@ import main.model.MCQQuestion;
 import main.model.Question;
 import main.model.Quiz;
 import main.model.SubjectiveQuestion;
+import main.security.Honeypot;
 import main.security.audit.AuditEventType;
 import main.security.audit.AuditLog;
 import main.security.authz.Authorizer;
@@ -48,6 +49,7 @@ public class AttemptService {
     private final ResultSigner signer = new ResultSigner();
 
     public ExamPaper startExam(Session session, int quizId) {
+        Honeypot.guardQuiz(session, quizId);
         authz.requireCanAttempt(session, quizId);
         if (attempts.hasAttempted(session.userId(), quizId)) {
             throw new InvalidInputException("You have already completed this quiz.");
@@ -165,6 +167,11 @@ public class AttemptService {
                 "attempt=" + id + ";quiz=" + row.quizId + ";score=" + finalScore
                     + ";violations=" + violations);
             signer.signSystem(id, entryBox[0].seq, entryBox[0].hmac);
+            String notes = anomalyNotes(id, session.userId(), row.quizId, row.issuedAt, now, graded);
+            if (!notes.isEmpty()) {
+                attempts.setAnomaly(id, notes);
+                audit.append(AuditEventType.ANSWER_ANOMALY, session, "attempt=" + id + ";" + notes);
+            }
             idBox[0] = id;
         });
 
@@ -191,6 +198,22 @@ public class AttemptService {
                 signer.signSystem(attemptId, entry.seq, entry.hmac);
             }
         });
+    }
+
+    private String anomalyNotes(int attemptId, int studentId, int quizId, long issuedAt, long submittedAt,
+                                List<AttemptDAO.GradedAnswer> mine) {
+        StringBuilder notes = new StringBuilder();
+        int mcq = 0;
+        for (AttemptDAO.GradedAnswer a : mine) if (a.manualScore >= 0) mcq++;
+        long elapsed = submittedAt - issuedAt;
+        if (mcq > 0 && elapsed >= 0 && elapsed < mcq * 2_000L) {
+            notes.append("fast");
+        }
+        if (attempts.sameAnswersExist(quizId, studentId, mine)) {
+            if (notes.length() > 0) notes.append(',');
+            notes.append("identical");
+        }
+        return notes.toString();
     }
 
     private int attemptsQuestionMax(int questionId) {

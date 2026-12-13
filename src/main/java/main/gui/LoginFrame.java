@@ -5,6 +5,7 @@ import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import main.exceptions.LockoutException;
+import main.exceptions.TotpChallengeException;
 import main.security.auth.KeystrokeSample;
 import main.security.authz.RiskLevel;
 import main.security.authz.Session;
@@ -22,6 +23,8 @@ public class LoginFrame extends JFrame {
     private JPasswordField passwordField;
     private JLabel         statusLabel;
     private StrengthMeter  strengthMeter;
+    private JTextField     totpField;
+    private JLabel         totpLabel;
     private JCheckBox      reduceMotion;
     private Timer          lockTimer;
 
@@ -152,6 +155,17 @@ public class LoginFrame extends JFrame {
         card.add(passwordField);
         card.add(Box.createVerticalStrut(8));
         card.add(strengthMeter);
+        card.add(Box.createVerticalStrut(8));
+        totpLabel = UITheme.bodyLabel("Authenticator code");
+        totpLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        totpLabel.setVisible(false);
+        totpField = UITheme.textField();
+        totpField.setAlignmentX(Component.LEFT_ALIGNMENT);
+        totpField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        totpField.setVisible(false);
+        card.add(totpLabel);
+        card.add(Box.createVerticalStrut(6));
+        card.add(totpField);
         card.add(Box.createVerticalStrut(6));
         card.add(statusLabel);
 
@@ -193,7 +207,8 @@ public class LoginFrame extends JFrame {
 
         KeystrokeSample sample = typing.snapshot();
         try {
-            Session session = authService.login(u, p, sample);
+            String totp = totpField.isVisible() ? totpField.getText().trim() : null;
+            Session session = authService.login(u, p, sample, totp);
             if (session.risk() == RiskLevel.MEDIUM) {
                 JOptionPane.showMessageDialog(this,
                     "Unusual typing was recorded and sent to the audit log.\n"
@@ -208,6 +223,13 @@ public class LoginFrame extends JFrame {
             dispose();
             if (session.isStudent()) new StudentDashboardFrame(session);
             else new TeacherDashboardFrame(session);
+        } catch (TotpChallengeException ex) {
+            typing.reset();
+            totpLabel.setVisible(true);
+            totpField.setVisible(true);
+            statusLabel.setForeground(UITheme.WARNING);
+            statusLabel.setText(ex.getMessage());
+            totpField.requestFocusInWindow();
         } catch (LockoutException ex) {
             typing.reset();
             startLockCountdown(ex);

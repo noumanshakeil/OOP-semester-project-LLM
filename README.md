@@ -1,60 +1,36 @@
 # QuizSecureX
 
-A desktop quiz for a university lab, built with Java Swing and SQLite. Teachers run classes and quizzes. Students sit them in a locked full-screen window. This branch adds a real security layer under that UI: bcrypt passwords, envelope encryption, signed results, and an HMAC audit chain.
+Desktop quiz for a university lab. Teachers run classes and quizzes. Students sit them in a locked full-screen window. Results are signed, the audit log is an HMAC chain, and question text is encrypted in the local SQLite file.
 
-The original application, with plaintext passwords and no access checks, is the git tag **`v0-insecure`**. Use it only for the “before” half of the viva. See [docs/VIVA_DEMO.md](docs/VIVA_DEMO.md).
-
-The design, the threat model, and what we do **not** claim to stop are in [docs/SECURITY.md](docs/SECURITY.md).
-
-The interface is a dark FlatLaf theme (Inter and JetBrains Mono, bundled under `src/main/resources/fonts`). Login draws a slow network behind a shield. The password field has a strength meter. A lock paints a countdown. Integrity Center draws the audit chain as linked blocks that turn red from the first bad row. The receipt is a card with a fingerprint grid, and the exam timer is a ring. **Reduce motion** on the sign-in screen skips the drifting background, the shield pulse, the card tilt, and the chain reveal. Anti-cheat is unchanged: fullscreen, focus loss, blackout, and clipboard/paste blocking still run inside the same window.
+The original application, with plaintext passwords and no access checks, is the git tag **`v0-insecure`**. Use it only for the “before” half of a viva. See [docs/VIVA_DEMO.md](docs/VIVA_DEMO.md). The threat model is [docs/SECURITY.md](docs/SECURITY.md).
 
 ![Sign in](docs/screenshots/login.png)
-
-![Intact audit chain](docs/screenshots/chain-intact.png)
-
-![Chain broken from row 2](docs/screenshots/chain-broken.png)
 
 ## Team
 
 | Person | Owns |
 |---|---|
-| **Basma** | Login, signup, student dashboard. Password hashing, lockout, teacher invite code, keystroke risk signal, receipt UI. |
+| **Basma** | Login, signup, student dashboard. Password hashing, lockout, the per-install invite code, keystroke risk signal, receipt UI. |
 | **Abdullah** | Teacher dashboard, classes, marking, audit viewer. `Session` and `Authorizer`, the HMAC chain, Integrity Center. |
 | **Nouman** | Quiz builder and the attempt screen. AES envelope encryption, the PKCS#12 keystore, Ed25519 result signatures, exam tokens, randomised order. |
 
-The split in code is `main.security.auth` (Basma), `main.security.authz` and `main.security.audit` (Abdullah), and `main.security.crypto` plus `AttemptService` (Nouman). The Swing screens call services. They do not call DAOs.
+Screens call services. They do not call DAOs.
 
-## Run
+## Build and run
 
 JDK 17 or newer, and Maven.
-
-**Windows**
 
 ```bat
 run.bat
 ```
 
-**macOS / Linux**
-
 ```bash
-chmod +x run.sh
 ./run.sh
-```
-
-That builds `target/quizsecurex.jar` and starts `main.app.Launcher`.
-
-Check the audit chain and the signatures without opening the window:
-
-```bash
-mvn -q -DskipTests package
+mvn test
 java -jar target/quizsecurex.jar verify
 ```
 
-Tests:
-
-```bash
-mvn test
-```
+`run.bat` and `run.sh` build `target/quizsecurex.jar` and start `main.app.Launcher`. `verify` checks the audit chain and the signatures without opening a window.
 
 Data is created in the OS user profile, not in the project folder:
 
@@ -63,64 +39,68 @@ Data is created in the OS user profile, not in the project folder:
 | Windows | `%USERPROFILE%\.quizsecurex\` |
 | macOS / Linux | `~/.quizsecurex/` |
 
-`quizpro.db` is the database. `quizsecurex.p12`, `keystore.secret`, `system.pub`, `audit.anchor`, and `config.properties` sit beside it and are not tables. `*.db` is gitignored. The old committed `quizpro.db` was removed from the tree; it is still on the tag `v0-insecure`.
+That folder holds `quizpro.db`, the PKCS#12 keystore, the audit anchor, and `config.properties` (the teacher invite code). `*.db` is gitignored. The old database file remains only on the tag `v0-insecure`.
 
-Override the folder in tests or for a second copy with `-Dquizsecurex.home=...`.
+Override the folder with `-Dquizsecurex.home=...`.
+
+### Windows installer
+
+There is no hosted release. On a Windows PC, with a portable JDK, Maven, and WiX 3 on a drive other than `C:`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1 `
+  -BuildRoot D:\dev\qsx-build `
+  -JavaHome D:\tools\jdk-21 `
+  -MavenHome D:\tools\apache-maven-3.9.9 `
+  -WixBin D:\tools\wix314
+```
+
+Details, including why the script refuses `C:` and the user profile, are in [packaging/README.md](packaging/README.md). The installer is not code-signed. SmartScreen: More info, then Run anyway. The installed app still stores data in `%USERPROFILE%\.quizsecurex`.
 
 ## Demo accounts
 
-Created automatically when the database has no users. They are fake.
+Created when the database has no real users. They are fake. `demo.teacher` does not have an authenticator enrolled.
 
 | Role | Username | Password |
 |---|---|---|
 | Teacher | `demo.teacher` | `Teacher#2026` |
 | Student | `demo.student` | `Student#2026` |
 
-The teacher is enrolled with the student in **CS-353 Demo Section**, which has one short quiz, **Information Security Basics** (two MCQs and one written question, 180 seconds).
+They share the class **CS-353 Demo Section** and the quiz **Information Security Basics** (two MCQs, one written question, 180 seconds).
 
-A new teacher account needs the invite code **`TEACH-QUIZ-2026`**. It is stored in `config.properties` in the app-data folder, not in SQLite. Students cannot pick the teacher role.
+A new teacher needs this computer’s invite code. The first launch shows it once. It is a random value stored only in the data folder above. A signed-in teacher can show it again or replace it from the dashboard. Replacing it is an audit event. The code is not in this repository.
 
 Passwords need 8–128 characters, at least one letter and one digit, and must not equal the username.
 
-## What the security layer does
+## Features
 
-Short version. The full mapping to STRIDE, CIA, and OWASP Top 10 (2021 and 2025) is in `docs/SECURITY.md`.
+**Students** sign up, see quizzes for their class, and take one attempt in the locked window. MCQ marks are immediate. Written answers wait for the teacher. After submit they get a receipt: attempt id, score, signature fingerprint, chain fingerprint.
 
-- **Passwords** are bcrypt cost 12. A non-bcrypt legacy row does not match and does not crash. Five failures lock the account in the database; the delay grows and is capped at 15 minutes. Login always says “Invalid username or password.” unless the account is locked.
-- **Session**. Login returns a `Session`. Every service method asks one `Authorizer` for role and ownership. A quiz with `class_id = 0` is unassigned, not public.
-- **Questions** are AES-256-GCM under a per-quiz data key, wrapped by a master key in the PKCS#12 keystore. Each field has a random 12-byte IV and additional data bound to the quiz id, question id, and field name. The attempt UI never receives the correct answer. Scoring runs in `AttemptService`.
-- **Exam token**. Start issues a 128-bit token tied to the student, the quiz, and `time limit + 20 seconds`. Submit consumes it with `UPDATE ... WHERE token=? AND used=0 AND expiry>now` in the same transaction as the insert. Question and option order are shuffled from a stored seed.
-- **Marks**. Subjective marking sets the mark (0 through the question maximum) only while it is still pending, then recomputes the attempt total. It does not add onto the old score. `(student_id, quiz_id)` is unique.
-- **Signatures**. The system Ed25519 key signs the attempt at submit. The quiz owner’s key, unlocked from their password, countersigns intact finished attempts and signs the final subjective grade. A row that already fails is not re-signed. Password change re-wraps the same teacher key.
-- **Audit log**. HMAC-SHA256 chain, sequence numbers, one transaction per append. The head hash and the entry count are in `audit.anchor`, outside the database. Integrity Center (teacher sidebar) and the `verify` command show chain status, the first bad row, invalid signatures, and a receipt check.
-- **Receipt**. After submit the student sees the attempt id, score, signature fingerprint, and chain fingerprint.
-- **Keystroke dynamics** (risk signal only). Dwell and flight statistics, encrypted, never the password. Low proceeds, medium waits and writes an audit event, high locks for a minute. A paste has no timings and is flagged. It does not replace bcrypt.
+**Teachers** create classes, enrol students, build quizzes, mark written answers, and open Integrity Center.
 
-The seven anti-cheat layers on the attempt window are unchanged: exclusive fullscreen, Windows-key tracking, focus loss, blackout overlay, clipboard wiper, paste blocked on the written answer, and auto-submit at three violations. Those violations are now also audit events, and the stored count is capped at 3.
+**Anti-cheat**, unchanged: exclusive fullscreen, Windows-key tracking, focus loss, a blackout overlay, a clipboard wiper, paste blocked on written answers, and auto-submit at three violations. Those violations are also audit events. The stored count cannot pass 3. The on-screen ring is a display. Submit is accepted only with a one-time exam token that expires at the quiz time limit plus 20 seconds.
 
-## Layout
+**Interface:** dark FlatLaf theme, Inter and JetBrains Mono bundled in the jar, a network behind sign-in, a password-strength meter, a lockout countdown, and a chain of blocks in Integrity Center. **Reduce motion** on the sign-in screen turns the drifting parts off.
 
-```
-src/main/java/main/
-  app/            Launcher, disabled console MainApp, DemoSeeder, AuditVerifyCli
-  gui/            Swing screens, including Integrity Center
-  service/        Auth, class, quiz, attempt, integrity
-  dao/            Prepared statements only
-  security/
-    auth/         bcrypt, lockout, keystroke sample
-    authz/        Session, Authorizer
-    audit/        HMAC chain, anchor, chain report
-    crypto/       Keystore, AES-GCM, teacher keys, result signatures
-    exam/         Paper, receipt, verification result
-src/test/java/main/security/    Tamper, lockout, token, AAD, and chain tests
-docs/SECURITY.md
-docs/VIVA_DEMO.md
-```
+![Intact audit chain](docs/screenshots/chain-intact.png)
 
-Build: Maven (`pom.xml`). Runtime dependencies are `sqlite-jdbc` and `at.favre.lib:bcrypt`. The shaded jar is `target/quizsecurex.jar`.
+![Chain broken from row 2](docs/screenshots/chain-broken.png)
 
-## Honest limits
+## Security architecture
 
-This is one process on one computer. It is meant to stop someone who only has the `.db` file, and a student or teacher who only has the windows on screen.
+Short version. STRIDE, CIA, and the OWASP Top 10 for 2021 and 2025 are in `docs/SECURITY.md`.
 
-It is not meant to stop someone who can debug the JVM or copy the whole `.quizsecurex` folder, keystore included. Question text is decrypted in memory while it is on screen. The correct answer is not given to that screen. Details and the STRIDE table are in `docs/SECURITY.md`.
+- **Passwords** are bcrypt cost 12. Login says “Invalid username or password.” unless the account is locked. Five failures lock it in the database. The delay grows and is capped at 15 minutes.
+- **Invite code** is generated per install with `SecureRandom` and kept in `config.properties` in the data folder. Students cannot choose the teacher role.
+- **Session and Authorizer.** Every service method checks the caller. A quiz with `class_id = 0` is unassigned, not public.
+- **Questions** are AES-256-GCM under a per-quiz key, wrapped by a master key in a PKCS#12 file outside the database. Each field has its own IV and additional data bound to the quiz, the question, and the field name. The attempt screen never receives the correct answer. Scoring runs in `AttemptService`.
+- **Exam token.** 128-bit, one use, consumed in the same transaction as the attempt. Question and option order are shuffled from a stored seed.
+- **Marks.** A subjective mark is a set within the question maximum, only while that answer is still pending. The total is recomputed. It is not added on top of the old score. One attempt per student per quiz.
+- **Signatures.** The system Ed25519 key signs at submit. The teacher’s key, wrapped under their password, countersigns a finished attempt and signs the final written mark. A row that already fails is not re-signed. Password change re-wraps the same key.
+- **Audit log.** HMAC-SHA256 chain, sequence numbers, an anchor file outside the database. Integrity Center and `verify` show the first bad row.
+- **Honeytoken.** A decoy teacher account and a decoy answer-key row. A login attempt, an in-app open, or an edit or deletion of that row is a high-severity audit event and a banner in Integrity Center. A silent read from another program is not visible until the row changes.
+- **Answer flags.** Implausibly fast MCQ attempts, and answers that match another student on the same quiz, are advisory notes on the teacher results table. They do not change the score.
+- **Authenticator.** Optional TOTP (RFC 6238, 6 digits, 30 seconds) for a teacher. The secret is encrypted under the master key. Enrolment shows the manual key and an `otpauth` URI. `demo.teacher` is left without one.
+- **Keystroke dynamics** is a risk signal only. It never replaces the password.
+
+This is one process and a local file. It is meant to stop someone who only has the database, and a student or teacher who only uses the windows. It is not meant to stop someone who can debug the JVM or copy the whole data folder, keystore included.

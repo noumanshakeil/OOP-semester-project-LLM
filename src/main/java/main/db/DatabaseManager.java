@@ -27,6 +27,7 @@ public class DatabaseManager {
             createTables();
             migrateSchema();
             AuditAnchor.ensureGenesis();
+            main.security.Honeypot.ensure();
             System.out.println("[DB] Initialized — " + AppHome.database());
         } catch (ClassNotFoundException e) {
             throw new IllegalStateException(
@@ -108,7 +109,8 @@ public class DatabaseManager {
             "    password        TEXT    NOT NULL," +
             "    role            TEXT    NOT NULL CHECK(role IN ('STUDENT','TEACHER'))," +
             "    failed_attempts INTEGER NOT NULL DEFAULT 0," +
-            "    locked_until    INTEGER NOT NULL DEFAULT 0" +
+            "    locked_until    INTEGER NOT NULL DEFAULT 0," +
+            "    is_decoy        INTEGER NOT NULL DEFAULT 0" +
             ");"
         );
         execute(
@@ -136,7 +138,8 @@ public class DatabaseManager {
             "    owner_id           INTEGER NOT NULL DEFAULT 0," +
             "    time_limit_seconds INTEGER NOT NULL DEFAULT 120," +
             "    opens_at           INTEGER NOT NULL DEFAULT 0," +
-            "    closes_at          INTEGER NOT NULL DEFAULT 0" +
+            "    closes_at          INTEGER NOT NULL DEFAULT 0," +
+            "    is_decoy           INTEGER NOT NULL DEFAULT 0" +
             ");"
         );
         execute(
@@ -184,6 +187,7 @@ public class DatabaseManager {
             "    signer_id     INTEGER NOT NULL DEFAULT 0," +
             "    audit_seq     INTEGER NOT NULL DEFAULT 0," +
             "    chain_hmac    BLOB," +
+            "    anomaly_notes TEXT    NOT NULL DEFAULT ''," +
             "    FOREIGN KEY (student_id) REFERENCES users(id)," +
             "    FOREIGN KEY (quiz_id)    REFERENCES quizzes(id)" +
             ");"
@@ -253,11 +257,28 @@ public class DatabaseManager {
             "    FOREIGN KEY (user_id) REFERENCES users(id)" +
             ");"
         );
+        execute(
+            "CREATE TABLE IF NOT EXISTS decoy_answer_key (" +
+            "    id      INTEGER PRIMARY KEY CHECK (id = 1)," +
+            "    label   TEXT NOT NULL," +
+            "    answers TEXT NOT NULL" +
+            ");"
+        );
+        execute(
+            "CREATE TABLE IF NOT EXISTS teacher_totp (" +
+            "    teacher_id INTEGER PRIMARY KEY," +
+            "    secret_enc BLOB NOT NULL," +
+            "    FOREIGN KEY (teacher_id) REFERENCES users(id)" +
+            ");"
+        );
     }
 
     private static void migrateSchema() {
         safeAddColumn("users", "failed_attempts", "INTEGER NOT NULL DEFAULT 0");
         safeAddColumn("users", "locked_until", "INTEGER NOT NULL DEFAULT 0");
+        safeAddColumn("users", "is_decoy", "INTEGER NOT NULL DEFAULT 0");
+        safeAddColumn("quizzes", "is_decoy", "INTEGER NOT NULL DEFAULT 0");
+        safeAddColumn("attempts", "anomaly_notes", "TEXT NOT NULL DEFAULT ''");
         safeAddColumn("quizzes", "owner_id", "INTEGER NOT NULL DEFAULT 0");
         safeAddColumn("quizzes", "time_limit_seconds", "INTEGER NOT NULL DEFAULT 120");
         safeAddColumn("quizzes", "opens_at", "INTEGER NOT NULL DEFAULT 0");
@@ -323,6 +344,17 @@ public class DatabaseManager {
     }
 
     /** Test helper. */
+    public static String queryString(String sql, Object... args) {
+        try (PreparedStatement ps = get().prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) bind(ps, i + 1, args[i]);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getString(1) != null ? rs.getString(1) : "";
+            }
+        } catch (SQLException e) {
+            throw DatabaseException.safe("query", e);
+        }
+    }
+
     public static int queryInt(String sql, Object... args) {
         try (PreparedStatement ps = get().prepareStatement(sql)) {
             for (int i = 0; i < args.length; i++) bind(ps, i + 1, args[i]);

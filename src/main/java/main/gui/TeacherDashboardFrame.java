@@ -103,6 +103,10 @@ public class TeacherDashboardFrame extends JFrame {
         sb.add(Box.createVerticalStrut(4));
         sb.add(navItem("🛡  Integrity Center",  this::showIntegrity));
         sb.add(Box.createVerticalStrut(4));
+        sb.add(navItem("🎟  Invite code",       () -> InviteDialog.show(this, session)));
+        sb.add(Box.createVerticalStrut(4));
+        sb.add(navItem("🔐  Two-factor",        () -> TotpDialog.show(this, session)));
+        sb.add(Box.createVerticalStrut(4));
         sb.add(navItem("🔑  Password",          () -> PasswordDialog.show(this, session)));
         sb.add(Box.createVerticalGlue());
         sb.add(navItem("🚪  Logout", () -> {
@@ -408,8 +412,8 @@ public class TeacherDashboardFrame extends JFrame {
 
         records.sort((a, b) -> Long.compare(b.getTimestamp(), a.getTimestamp()));
 
-        String[] cols = {"Student", "Quiz", "Score", "%", "Pending", "Violations", "Integrity"};
-        Object[][] data = new Object[records.size()][7];
+        String[] cols = {"Student", "Quiz", "Score", "%", "Pending", "Violations", "Integrity", "Flags"};
+        Object[][] data = new Object[records.size()][8];
         for (int i = 0; i < records.size(); i++) {
             AttemptRecord r = records.get(i);
             Result res = r.getResult();
@@ -420,12 +424,13 @@ public class TeacherDashboardFrame extends JFrame {
             data[i][4] = res.hasPending() ? "⏳ " + res.getPendingMarks() + " marks" : "✅ Done";
             data[i][5] = r.getViolations() > 0 ? "⚠ " + r.getViolations() : "—";
             data[i][6] = r.getSignatureStatus();
+            data[i][7] = r.getAnomalyNotes().isBlank() ? "—" : r.getAnomalyNotes();
         }
 
         JTable table = new JTable(data, cols) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
-        styleTable(table, new int[]{120, 140, 80, 70, 110, 80, 90});
+        styleTable(table, new int[]{110, 130, 70, 60, 100, 70, 80, 110});
         table.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
                 int row = table.rowAtPoint(e.getPoint());

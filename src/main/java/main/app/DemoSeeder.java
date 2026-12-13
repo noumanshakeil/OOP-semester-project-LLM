@@ -22,15 +22,14 @@ public final class DemoSeeder {
     public static final String TEACHER_PASSWORD = "Teacher#2026";
     public static final String STUDENT = "demo.student";
     public static final String STUDENT_PASSWORD = "Student#2026";
-    public static final String INVITE = AppKeyStore.DEFAULT_INVITE;
 
     private DemoSeeder() {}
 
     public static void seedIfEmpty() {
-        if (DatabaseManager.queryInt("SELECT COUNT(*) FROM users") > 0) return;
+        if (DatabaseManager.queryInt("SELECT COUNT(*) FROM users WHERE COALESCE(is_decoy,0)=0") > 0) return;
 
         AuthService auth = new AuthService();
-        auth.signup(TEACHER, TEACHER_PASSWORD.toCharArray(), "TEACHER", INVITE);
+        auth.signup(TEACHER, TEACHER_PASSWORD.toCharArray(), "TEACHER", AppKeyStore.currentInvite());
         auth.signup(STUDENT, STUDENT_PASSWORD.toCharArray(), "STUDENT", null);
 
         Session teacher = auth.login(TEACHER, TEACHER_PASSWORD.toCharArray());

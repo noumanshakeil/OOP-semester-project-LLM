@@ -61,6 +61,13 @@ public class IntegrityCenterPanel extends JPanel {
             JPanel north = new JPanel();
             north.setOpaque(false);
             north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+            String honey = main.security.Honeypot.alertSummary();
+            if (honey != null) {
+                JLabel alert = UITheme.colorLabel(honey, UITheme.DANGER);
+                alert.setFont(UITheme.SUBHEAD_FONT);
+                north.add(alert);
+                north.add(Box.createVerticalStrut(8));
+            }
             north.add(summary(report));
             north.add(Box.createVerticalStrut(12));
             ChainStrip strip = new ChainStrip();

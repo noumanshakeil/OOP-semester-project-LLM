@@ -105,19 +105,19 @@ public class QuizDAO {
     public List<Quiz> listOwned(int teacherId) {
         String sql = "SELECT DISTINCT q.* FROM quizzes q "
             + "LEFT JOIN classes c ON c.id = q.class_id "
-            + "WHERE q.owner_id = ? OR c.teacher_id = ? ORDER BY q.id";
+            + "WHERE (q.owner_id = ? OR c.teacher_id = ?) AND COALESCE(q.is_decoy,0)=0 ORDER BY q.id";
         return queryList(sql, teacherId, teacherId, true);
     }
 
     public List<Quiz> listForClass(int classId) {
-        String sql = "SELECT * FROM quizzes WHERE class_id = ? ORDER BY id";
+        String sql = "SELECT * FROM quizzes WHERE class_id = ? AND COALESCE(is_decoy,0)=0 ORDER BY id";
         return queryList(sql, classId, true);
     }
 
     public List<Quiz> listForStudent(int studentId) {
         String sql = "SELECT q.* FROM quizzes q "
             + "JOIN class_students cs ON cs.class_id = q.class_id "
-            + "WHERE cs.student_id = ? AND q.class_id != 0 ORDER BY q.id";
+            + "WHERE cs.student_id = ? AND q.class_id != 0 AND COALESCE(q.is_decoy,0)=0 ORDER BY q.id";
         return queryList(sql, studentId, true);
     }
 

@@ -44,7 +44,7 @@ public final class SecuritySupport {
     }
 
     public Session signupTeacher(String name) {
-        auth.signup(name, "Teacher#2026".toCharArray(), "TEACHER", AppKeyStore.DEFAULT_INVITE);
+        auth.signup(name, "Teacher#2026".toCharArray(), "TEACHER", AppKeyStore.currentInvite());
         return auth.login(name, "Teacher#2026".toCharArray());
     }
 

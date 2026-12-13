@@ -20,14 +20,16 @@ public class UserDAO {
         public final String role;
         public final int failures;
         public final long lockedUntil;
+        public final boolean decoy;
 
-        AuthRow(int id, String username, String passwordHash, String role, int failures, long lockedUntil) {
+        AuthRow(int id, String username, String passwordHash, String role, int failures, long lockedUntil, boolean decoy) {
             this.id = id;
             this.username = username;
             this.passwordHash = passwordHash;
             this.role = role;
             this.failures = failures;
             this.lockedUntil = lockedUntil;
+            this.decoy = decoy;
         }
     }
 
@@ -70,7 +72,7 @@ public class UserDAO {
 
     /** Login lookup. This is the only read that returns the password hash. */
     public AuthRow findAuth(String username) {
-        String sql = "SELECT id, username, password, role, failed_attempts, locked_until "
+        String sql = "SELECT id, username, password, role, failed_attempts, locked_until, is_decoy "
             + "FROM users WHERE username = ? COLLATE NOCASE";
         try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
             ps.setString(1, username);
@@ -82,7 +84,8 @@ public class UserDAO {
                     rs.getString("password"),
                     rs.getString("role"),
                     rs.getInt("failed_attempts"),
-                    rs.getLong("locked_until"));
+                    rs.getLong("locked_until"),
+                    rs.getInt("is_decoy") == 1);
             }
         } catch (SQLException e) {
             throw DatabaseException.safe("find user", e);

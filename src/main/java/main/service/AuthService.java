@@ -3,8 +3,10 @@ package main.service;
 import main.dao.UserDAO;
 import main.db.DatabaseManager;
 import main.exceptions.AuthenticationException;
+import main.exceptions.AuthorizationException;
 import main.exceptions.InvalidInputException;
 import main.exceptions.LockoutException;
+import main.exceptions.TotpChallengeException;
 import main.model.Student;
 import main.model.Teacher;
 import main.model.User;
@@ -16,6 +18,8 @@ import main.security.auth.LockoutPolicy;
 import main.security.auth.PasswordHasher;
 import main.security.authz.RiskLevel;
 import main.security.authz.Session;
+import main.security.Honeypot;
+import main.security.TotpStore;
 import main.security.crypto.AppKeyStore;
 import main.security.crypto.ResultSigner;
 import main.security.crypto.TeacherKeyVault;
@@ -38,6 +42,10 @@ public class AuthService {
     }
 
     public Session login(String username, char[] password, KeystrokeSample sample) {
+        return login(username, password, sample, null);
+    }
+
+    public Session login(String username, char[] password, KeystrokeSample sample, String totpCode) {
         if (password == null) password = new char[0];
         try {
             if (username == null || username.isBlank() || password.length == 0) {
@@ -45,6 +53,11 @@ public class AuthService {
                 fail(null, username, false, 0);
             }
             UserDAO.AuthRow row = users.findAuth(username.trim());
+            if (row != null && row.decoy) {
+                hasher.matches(password, row.passwordHash);
+                Honeypot.noteLogin();
+                throw new AuthenticationException(GENERIC);
+            }
             if (row == null) {
                 hasher.matches(password, null);
                 fail(null, username, false, 0);
@@ -65,6 +78,15 @@ public class AuthService {
                 fail(row, username, false, 0);
             }
             users.setLockout(row.id, 0, 0);
+
+            if ("TEACHER".equals(row.role) && TotpStore.enabled(row.id)) {
+                if (totpCode == null || totpCode.isBlank()) {
+                    throw new TotpChallengeException();
+                }
+                if (!TotpStore.verify(row.id, totpCode)) {
+                    failCode(row);
+                }
+            }
 
             java.security.PrivateKey signing = null;
             java.security.PublicKey pub = null;
@@ -169,6 +191,58 @@ public class AuthService {
             SecurityUtil.wipe(current);
             SecurityUtil.wipe(next);
         }
+    }
+
+    public String regenerateInvite(Session session) {
+        if (session == null || !session.isTeacher()) {
+            throw new AuthorizationException("Access denied.");
+        }
+        String code = AppKeyStore.regenerateInvite();
+        DatabaseManager.tx(() -> audit.append(AuditEventType.INVITE_REGENERATE, session, "replaced"));
+        return code;
+    }
+
+    public void enrolTotp(Session session, byte[] secret, String code) {
+        if (session == null || !session.isTeacher()) {
+            throw new AuthorizationException("Access denied.");
+        }
+        if (!main.security.Totp.verify(secret, code, System.currentTimeMillis())) {
+            throw new InvalidInputException("That code did not match. Check the clock and try again.");
+        }
+        TotpStore.enable(session.userId(), secret);
+        DatabaseManager.tx(() -> audit.append(AuditEventType.TOTP_ENROL, session, "enabled"));
+    }
+
+    public void disableTotp(Session session, char[] password) {
+        if (session == null || !session.isTeacher()) {
+            throw new AuthorizationException("Access denied.");
+        }
+        if (password == null) password = new char[0];
+        try {
+            UserDAO.AuthRow row = users.findAuth(session.username());
+            if (row == null || row.id != session.userId() || !hasher.matches(password, row.passwordHash)) {
+                throw new AuthenticationException("Current password is incorrect.");
+            }
+            TotpStore.disable(session.userId());
+            DatabaseManager.tx(() -> audit.append(AuditEventType.TOTP_DISABLE, session, "disabled"));
+        } finally {
+            main.utils.SecurityUtil.wipe(password);
+        }
+    }
+
+    private void failCode(UserDAO.AuthRow row) {
+        int failures = DatabaseManager.queryInt(
+            "SELECT failed_attempts FROM users WHERE id = ?", row.id) + 1;
+        long now = System.currentTimeMillis();
+        if (failures >= LockoutPolicy.THRESHOLD) {
+            long until = now + LockoutPolicy.delayMillis(failures);
+            users.setLockout(row.id, failures, until);
+            DatabaseManager.tx(() -> audit.append(AuditEventType.LOCKOUT, null, "id=" + row.id + ";totp"));
+            throw new LockoutException(LOCKED, until);
+        }
+        users.setLockout(row.id, failures, 0);
+        DatabaseManager.tx(() -> audit.append(AuditEventType.LOGIN_FAILURE, null, "id=" + row.id + ";totp"));
+        throw new AuthenticationException("Invalid authentication code.");
     }
 
     private void fail(UserDAO.AuthRow row, String username, boolean locked, long lockedUntil) {

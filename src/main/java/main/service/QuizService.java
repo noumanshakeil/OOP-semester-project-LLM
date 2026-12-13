@@ -8,6 +8,7 @@ import main.exceptions.QuizNotFound;
 import main.model.MCQQuestion;
 import main.model.Question;
 import main.model.Quiz;
+import main.security.Honeypot;
 import main.security.audit.AuditEventType;
 import main.security.audit.AuditLog;
 import main.security.authz.Authorizer;
@@ -73,6 +74,7 @@ public class QuizService {
     }
 
     public Quiz forTeacher(Session session, int quizId) {
+        Honeypot.guardQuiz(session, quizId);
         authz.requireOwnsQuiz(session, quizId);
         Quiz quiz = quizDAO.loadForTeacher(quizId);
         if (quiz == null) throw new QuizNotFound("That quiz does not exist.");

@@ -20,7 +20,7 @@ Demo accounts (secured build only, obviously fake):
 | Teacher | `demo.teacher` | `Teacher#2026` |
 | Student | `demo.student` | `Student#2026` |
 
-Teacher invite code, if you create another teacher: `TEACH-QUIZ-2026`.
+The teacher invite code is not in this document. The first launch of this build shows the code for that computer once. A signed-in teacher can open **Invite code** to read it or replace it.
 
 ## 1. Before — tag `v0-insecure`
 
@@ -95,7 +95,7 @@ Log out. Enter `demo.student` and a wrong password. Enter `no-such-user` and any
 
 Wrong password five times on a scratch student (sign up `viva.student` / `Student#2026` first). The fifth failure says the account is temporarily locked. The right password does not get in until the lock expires. The lock is a row (`failed_attempts`, `locked_until`), so restarting the app does not clear it.
 
-Sign up and choose **TEACHER** without the invite code. It is refused. With `TEACH-QUIZ-2026` it succeeds.
+Sign up and choose **TEACHER** with no code, then with a wrong code. Both are refused. Open **Invite code** while logged in as `demo.teacher`, copy the code, and sign the new teacher up with it. **Replace code** writes `INVITE_REGENERATE` and the old code stops working. The new code is not stored in the audit row.
 
 ### 2.3 A student cannot become the teacher
 
@@ -162,7 +162,17 @@ As the teacher, **Password** in the sidebar. Set a new password that still has a
 
 A person who can debug the JVM, or who copies the whole `.quizsecurex` folder including the keystore, is outside the model. Say that before anyone else does. The write-up is `docs/SECURITY.md`.
 
-## 2.10 The interface
+### 2.10 Honeytoken, flags, authenticator
+
+In DB Browser, table `users`, find `quiz.administrator`. Try to sign in as that name. The dialog is the generic failure. Integrity Center shows a honeytoken banner, and the chain has a `HONEYTOKEN` row.
+
+Table `decoy_answer_key` looks like a leaked mark scheme. Change `answers` and write it. Run verification. The banner reports the change. Put the original text back if you want a clean chain for the next step, or leave it and say the MAC outside the database is what noticed.
+
+On **Student Results**, a very fast attempt shows `fast`. Two students who submit the same answers show `identical`. Those notes do not change the signed score.
+
+**Two-factor** on the teacher sidebar enrols an authenticator. Type the manual key into the app (or the URI). `demo.teacher` is left without one so this script’s login still works. After you enrol a different teacher, sign-in asks for a 6-digit code.
+
+### 2.11 The interface
 
 Stay on this branch. The security behaviour above is the same; the windows are the viva’s second impression.
 
@@ -199,3 +209,7 @@ The classes that match the demo:
 | `fiveFailuresLockTheAccount` | Lockout survives in the database |
 | `tokenCannotBeReusedOrUsedAfterExpiry` | One-time token and server-side expiry |
 | `keystrokeSignalEnrolsThenFlagsOutliersAndPaste` | Risk signal only; paste is flagged |
+| `inviteIsRandomPerInstallAndRegenerationIsAudited` | Invite is not a published constant; replacement is logged without the code |
+| `decoyLoginAndEditedAnswerKeyAreHighSeverity` | Decoy login and a changed answer-key row |
+| `fastAndIdenticalAnswersAreAdvisoryFlags` | Fast and copied answers are notes, not score changes |
+| `totpMatchesRfc6238AndEnrolmentIsOptional` | RFC 6238 codes; demo-style login still works without a code |

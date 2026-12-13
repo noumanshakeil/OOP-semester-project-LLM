@@ -49,7 +49,7 @@ quizsecurex.p12       PKCS12 keystore. Unlocked from keystore.secret, no startup
 keystore.secret       Random keystore password. Owner-read/write where POSIX works.
 system.pub            System Ed25519 public key, MAC'd with the audit key.
 audit.anchor          Entry count + head HMAC, itself MAC'd with the audit key.
-config.properties     teacher.invite (default TEACH-QUIZ-2026). Not in the database.
+config.properties     teacher.invite, generated on first launch. Not in the database or the repo.
 ```
 
 The keystore holds three 256-bit secrets:
@@ -140,3 +140,28 @@ The packages match the three owners so a viva can point at a file.
 - Anti-cheat (fullscreen, focus loss, clipboard) is unchanged and still cannot stop a kernel shortcut. Those events are now audit rows and they cannot push the stored violation count past 3.
 - Keystroke dynamics will false-accept and false-reject. It never replaces the password check.
 - The dark theme, the network behind sign-in, the timer ring, and the chain blocks are presentation. Reduce motion turns the drifting parts off. They do not change what is signed or what the token accepts.
+
+## Invite code
+
+The first launch draws a code with `SecureRandom` (`XXXX-XXXX-XXXX`, unambiguous alphabet) and stores it in `config.properties` in the data directory. The sign-in window shows it once. A signed-in teacher can show it again or replace it. Replacement is the audit event `INVITE_REGENERATE` and the new code is not written into the log. There is no published default.
+
+## Honeytoken
+
+`users` contains `quiz.administrator`, a teacher row whose password is a bcrypt hash of a random value that is not stored. `decoy_answer_key` contains one tempting answer list. A MAC of that row is kept in `decoy.mac` beside the database.
+
+| What happened | What the app can see |
+|---|---|
+| Login attempt as the decoy account | `HONEYTOKEN` audit event, generic login error, no session |
+| In-app open of the decoy quiz | `HONEYTOKEN`, then access denied |
+| Edit or delete the answer-key row | Next startup or Integrity Center run writes `HONEYTOKEN` and shows a banner |
+| SELECT of the row from another program, with no change | Not visible. SQLite has no read trigger. The MAC catches the change afterwards |
+
+Normal quiz lists exclude `is_decoy = 1`.
+
+## Answer flags
+
+On submit, the service notes `fast` when the MCQ portion finished in under two seconds per MCQ, and `identical` when another student on the same quiz submitted the same answers. The note is stored on the attempt, shown in the teacher results **Flags** column, and written as `ANSWER_ANOMALY`. It is not part of the signed score.
+
+## Teacher authenticator
+
+Optional RFC 6238 TOTP: HMAC-SHA1, 6 digits, 30-second step, one step of clock skew. The 20-byte secret is AES-GCM under the master key, bound to the teacher id. Enrolment asks for one correct code before the secret is stored (`TOTP_ENROL`). Turning it off requires the password (`TOTP_DISABLE`). `demo.teacher` has no secret, so the viva login does not ask for a code. A wrong code counts toward lockout and says “Invalid authentication code.” after the password was accepted.
