@@ -14,7 +14,7 @@ public final class ErrorDialog {
     private ErrorDialog() {}
 
     public static void show(Component parent, Throwable ex) {
-        JOptionPane.showMessageDialog(parent, safeText(ex), "QuizPro",
+        JOptionPane.showMessageDialog(parent, safeText(ex), "QuizSecureX",
             JOptionPane.WARNING_MESSAGE);
     }
 

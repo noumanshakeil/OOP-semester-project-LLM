@@ -31,7 +31,7 @@ public class QuizCreateFrame extends JFrame {
         this.session = session;
         this.teacher = session.asTeacher();
 
-        setTitle("QuizPro — Create Quiz");
+        setTitle("QuizSecureX — Create Quiz");
         setSize(700, 620);
         setMinimumSize(new Dimension(580, 500));
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -54,7 +54,7 @@ public class QuizCreateFrame extends JFrame {
         header.setBackground(UITheme.SIDEBAR_BG);
         header.setBorder(BorderFactory.createEmptyBorder(16, 28, 16, 28));
 
-        JLabel logo = new JLabel("📚  QuizPro  —  Quiz Builder");
+        JLabel logo = new JLabel("QuizSecureX  —  Quiz Builder");
         logo.setFont(UITheme.SUBHEAD_FONT);
         logo.setForeground(Color.WHITE);
 
@@ -279,7 +279,7 @@ public class QuizCreateFrame extends JFrame {
             headerRow.setOpaque(false);
             headerRow.setAlignmentX(LEFT_ALIGNMENT);
 
-            JLabel badge = UITheme.badge("Q" + number, new Color(0xE8EEFF), UITheme.PRIMARY);
+            JLabel badge = UITheme.badge("Q" + number, new Color(0x24345C), UITheme.PRIMARY);
 
             String[] types = {"MCQ (Multiple Choice)", "Subjective (Written)"};
             typeCombo = new JComboBox<>(types);

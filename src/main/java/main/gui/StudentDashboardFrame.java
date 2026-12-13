@@ -39,7 +39,7 @@ public class StudentDashboardFrame extends JFrame {
         this.quizzes       = classService.getQuizzesForStudent(session);
         this.attemptedIds  = attemptService.attemptedQuizIds(session);
 
-        setTitle("QuizPro — Student");
+        setTitle("QuizSecureX — Student");
         setSize(860, 640);
         setMinimumSize(new Dimension(680, 500));
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -66,7 +66,7 @@ public class StudentDashboardFrame extends JFrame {
         left.setOpaque(false);
         JLabel logo = new JLabel("📚");
         logo.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 24));
-        JLabel appName = new JLabel("QuizPro");
+        JLabel appName = new JLabel("QuizSecureX");
         appName.setFont(UITheme.SUBHEAD_FONT);
         appName.setForeground(Color.WHITE);
         left.add(logo);
@@ -113,10 +113,10 @@ public class StudentDashboardFrame extends JFrame {
         tabs.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
 
         // Tab 1 — My Quizzes
-        tabs.addTab("  📋  My Quizzes  ", buildQuizzesTab());
+        tabs.addTab("My Quizzes", buildQuizzesTab());
 
         // Tab 2 — My Results
-        tabs.addTab("  📊  My Results  ", buildResultsTab());
+        tabs.addTab("My Results", buildResultsTab());
 
         return tabs;
     }
@@ -178,8 +178,8 @@ public class StudentDashboardFrame extends JFrame {
         title.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JLabel sub = new JLabel(
-            "<html><div style='text-align:center;font-family:Segoe UI;font-size:13px;"
-            + "color:#8A92A8;'>Ask your teacher to enrol you in a class.<br>"
+            "<html><div style='text-align:center;font-size:13px;"
+            + "color:#B7C0D8;'>Ask your teacher to enrol you in a class.<br>"
             + "Your quizzes will appear here once you are added.</div></html>",
             JLabel.CENTER);
         sub.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -242,7 +242,7 @@ public class StudentDashboardFrame extends JFrame {
             }
         };
         wrapper.setOpaque(false);
-        wrapper.setPreferredSize(new Dimension(240, 200));
+        wrapper.setPreferredSize(new Dimension(300, 220));
         wrapper.setBorder(BorderFactory.createEmptyBorder(18, 20, 18, 20));
 
         // Top accent bar — green for done, gradient for available
@@ -265,14 +265,15 @@ public class StudentDashboardFrame extends JFrame {
         accent.setOpaque(false);
         accent.setPreferredSize(new Dimension(Integer.MAX_VALUE, 5));
 
-        JLabel titleLbl = new JLabel(quiz.getTitle());
+        JLabel titleLbl = new JLabel("<html><body style='width:240px'>"
+            + quiz.getTitle().replace("&", "&amp;").replace("<", "&lt;") + "</body></html>");
         titleLbl.setFont(UITheme.SUBHEAD_FONT);
         titleLbl.setForeground(done ? UITheme.TEXT_MUTED : UITheme.TEXT);
 
         int qCount    = quiz.getQuestions().size();
         int totalMark = quiz.getQuestions().stream().mapToInt(Question::getMarks).sum();
-        JLabel qCountLbl = UITheme.mutedLabel("📝  " + qCount + " question" + (qCount==1?"":"s"));
-        JLabel marksLbl  = UITheme.mutedLabel("⭐  " + totalMark + " marks total");
+        JLabel qCountLbl = UITheme.mutedLabel(qCount + " question" + (qCount==1?"":"s"));
+        JLabel marksLbl  = UITheme.mutedLabel(totalMark + " marks total");
 
         JPanel content = new JPanel();
         content.setOpaque(false);
@@ -293,16 +294,16 @@ public class StudentDashboardFrame extends JFrame {
             doneBadge.setOpaque(false);
             doneBadge.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-            JLabel doneLabel = new JLabel("✅  Completed — see My Results");
-            doneLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+            JLabel doneLabel = new JLabel("Completed. See My Results.");
+            doneLabel.setFont(UITheme.SMALL_FONT);
             doneLabel.setForeground(UITheme.SUCCESS);
             doneBadge.add(doneLabel);
             content.add(doneBadge);
         } else {
             // ── Start button ──
-            JButton startBtn = UITheme.primaryBtn("Start Quiz →");
+            JButton startBtn = UITheme.primaryBtn("Start Quiz");
             startBtn.setPreferredSize(new Dimension(Integer.MAX_VALUE, 36));
-            startBtn.setFont(new Font("Segoe UI", Font.BOLD, 13));
+            startBtn.setFont(UITheme.BUTTON_FONT);
             startBtn.addActionListener(e -> {
                 try {
                     var paper = attemptService.startExam(session, quiz.getId());
@@ -447,7 +448,8 @@ public class StudentDashboardFrame extends JFrame {
         table.setRowHeight(48);
         table.setShowHorizontalLines(true);
         table.setGridColor(UITheme.BORDER);
-        table.setSelectionBackground(new Color(0xE8EEFF));
+        table.setSelectionBackground(new Color(0x24345C));
+        table.setSelectionForeground(UITheme.TEXT);
         table.setSelectionForeground(UITheme.TEXT);
         table.setIntercellSpacing(new Dimension(0, 0));
         table.setBorder(BorderFactory.createEmptyBorder());
@@ -524,7 +526,7 @@ public class StudentDashboardFrame extends JFrame {
         lbl.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JLabel val = new JLabel(value);
-        val.setFont(new Font("Segoe UI", Font.BOLD, 22));
+        val.setFont(UITheme.TITLE_FONT);
         val.setForeground(accent);
         val.setAlignmentX(Component.LEFT_ALIGNMENT);
 

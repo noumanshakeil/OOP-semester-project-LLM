@@ -67,6 +67,18 @@ These were reviewed and already behave as the docs say. Existing tests cover the
 | Invite | SHA-256 of both sides, then `MessageDigest.isEqual`. The code is not written into the audit row. |
 | `verify` | `AuditVerifyCli` checks the chain and every attempt signature and exits non-zero on failure. |
 
+## UI walkthrough
+
+Checked under Xvfb on a fresh data directory with `demo.teacher` / `Teacher#2026`, `demo.student` / `Student#2026`, and a teacher signup that used the install invite. Screenshots are in the run artifacts (`ui-before` and `ui-after`).
+
+| What was wrong | Fix |
+|---|---|
+| Selected tables, class rows, and MCQ options used a light fill (`#E8EEFF`) with the light body text, so a selection disappeared | Selection and selected options use `#24345C` with the light text colour |
+| The written-answer banner was a light yellow card with brown text, and several labels used Segoe UI, which this build does not ship | Banner, question text, and headings use the dark palette and the bundled Inter faces |
+| Sidebar and window titles said QuizPro | They say QuizSecureX |
+| The student quiz card clipped "Information Security Basics", and arrows and emoji that are not in Inter drew as missing glyphs | The card wraps the title. Buttons and navigation use words the bundled font can draw |
+| A locked Sign In button still painted as an active primary button | A disabled button paints muted and does not take the hand cursor colour |
+
 ## Deferred
 
 | Item | Why it stays |

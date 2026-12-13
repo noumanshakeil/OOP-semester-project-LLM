@@ -27,7 +27,7 @@ public class TeacherDashboardFrame extends JFrame {
         this.session = session;
         this.teacher = session.asTeacher();
 
-        setTitle("QuizPro — Teacher");
+        setTitle("QuizSecureX — Teacher");
         setSize(980, 680);
         setMinimumSize(new Dimension(760, 520));
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -69,8 +69,8 @@ public class TeacherDashboardFrame extends JFrame {
 
         JPanel logoRow = new JPanel(new FlowLayout(FlowLayout.CENTER));
         logoRow.setOpaque(false);
-        JLabel logo = new JLabel("📚  QuizPro");
-        logo.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        JLabel logo = new JLabel("QuizSecureX");
+        logo.setFont(UITheme.SUBHEAD_FONT);
         logo.setForeground(Color.WHITE);
         logoRow.add(logo);
 
@@ -85,31 +85,31 @@ public class TeacherDashboardFrame extends JFrame {
         sb.add(Box.createVerticalStrut(28));
 
         JLabel navLbl = new JLabel("  NAVIGATION");
-        navLbl.setFont(new Font("Segoe UI", Font.BOLD, 10));
-        navLbl.setForeground(new Color(255,255,255,60));
+        navLbl.setFont(UITheme.SMALL_FONT);
+        navLbl.setForeground(UITheme.TEXT_MUTED);
         navLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
         sb.add(navLbl);
         sb.add(Box.createVerticalStrut(8));
 
-        sb.add(navItem("📋  My Quizzes",       this::showMyQuizzes));
+        sb.add(navItem("My Quizzes",       this::showMyQuizzes));
         sb.add(Box.createVerticalStrut(4));
-        sb.add(navItem("🏫  My Classes",        this::showMyClasses));
+        sb.add(navItem("My Classes",        this::showMyClasses));
         sb.add(Box.createVerticalStrut(4));
-        sb.add(navItem("📊  Student Results",   this::showStudentResults));
+        sb.add(navItem("Student Results",   this::showStudentResults));
         sb.add(Box.createVerticalStrut(4));
-        sb.add(navItem("✏️  Mark Answers",       this::showMarkAnswers));
+        sb.add(navItem("Mark Answers",       this::showMarkAnswers));
         sb.add(Box.createVerticalStrut(4));
-        sb.add(navItem("➕  Create New Quiz",   this::showCreateQuiz));
+        sb.add(navItem("Create New Quiz",   this::showCreateQuiz));
         sb.add(Box.createVerticalStrut(4));
-        sb.add(navItem("🛡  Integrity Center",  this::showIntegrity));
+        sb.add(navItem("Integrity Center",  this::showIntegrity));
         sb.add(Box.createVerticalStrut(4));
-        sb.add(navItem("🎟  Invite code",       () -> InviteDialog.show(this, session)));
+        sb.add(navItem("Invite code",       () -> InviteDialog.show(this, session)));
         sb.add(Box.createVerticalStrut(4));
-        sb.add(navItem("🔐  Two-factor",        () -> TotpDialog.show(this, session)));
+        sb.add(navItem("Two-factor",        () -> TotpDialog.show(this, session)));
         sb.add(Box.createVerticalStrut(4));
-        sb.add(navItem("🔑  Password",          () -> PasswordDialog.show(this, session)));
+        sb.add(navItem("Password",          () -> PasswordDialog.show(this, session)));
         sb.add(Box.createVerticalGlue());
-        sb.add(navItem("🚪  Logout", () -> {
+        sb.add(navItem("Logout", () -> {
             session.clearSecrets();
             dispose();
             new LoginFrame();
@@ -150,7 +150,7 @@ public class TeacherDashboardFrame extends JFrame {
         bar.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 1, 0, UITheme.BORDER),
             BorderFactory.createEmptyBorder(14, 24, 14, 24)));
-        JLabel greet = UITheme.headingLabel("Hello, " + teacher.getUsername() + " 👋");
+        JLabel greet = UITheme.headingLabel("Hello, " + teacher.getUsername());
         JLabel sub   = UITheme.mutedLabel("Manage your classes, quizzes, and student progress.");
         sub.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
         JPanel text = new JPanel();
@@ -227,7 +227,8 @@ public class TeacherDashboardFrame extends JFrame {
         classList.setFont(UITheme.BODY_FONT);
         classList.setBackground(UITheme.SURFACE);
         classList.setForeground(UITheme.TEXT);
-        classList.setSelectionBackground(new Color(0xE8EEFF));
+        classList.setSelectionBackground(new Color(0x24345C));
+        classList.setSelectionForeground(UITheme.TEXT);
         classList.setSelectionForeground(UITheme.TEXT);
         classList.setCellRenderer(new ClassListRenderer());
         classList.setFixedCellHeight(48);
@@ -457,7 +458,7 @@ public class TeacherDashboardFrame extends JFrame {
         List<AttemptRecord> pending = attemptService.pendingForTeacher(session);
 
         if (pending.isEmpty()) {
-            JPanel empty = emptyState("✅  All written answers have been marked!");
+            JPanel empty = emptyState("All written answers have been marked.");
             panel.add(empty, BorderLayout.CENTER);
             swap(panel);
             return;
@@ -652,7 +653,7 @@ public class TeacherDashboardFrame extends JFrame {
                                      : displayScore >= q.getMarks() ? UITheme.SUCCESS
                                      : UITheme.DANGER;
                     JLabel sLbl = new JLabel(marksText);
-                    sLbl.setFont(new Font("Segoe UI", Font.BOLD, 12));
+                    sLbl.setFont(UITheme.SMALL_FONT);
                     sLbl.setForeground(marksColor);
                     text.add(sLbl);
                 }
@@ -924,7 +925,7 @@ public class TeacherDashboardFrame extends JFrame {
         table.setRowHeight(44);
         table.setShowHorizontalLines(true);
         table.setGridColor(UITheme.BORDER);
-        table.setSelectionBackground(new Color(0xE8EEFF));
+        table.setSelectionBackground(new Color(0x24345C));
         table.setSelectionForeground(UITheme.TEXT);
         table.getTableHeader().setFont(UITheme.SUBHEAD_FONT);
         table.getTableHeader().setBackground(UITheme.BG);
@@ -950,11 +951,11 @@ public class TeacherDashboardFrame extends JFrame {
             super.getListCellRendererComponent(list, value, index, selected, focused);
             if (value instanceof SchoolClass sc) {
                 setText("<html><b>" + sc.getName() + "</b><br>"
-                    + "<font color='gray' size='-2'>"
+                    + "<font color='#B7C0D8' size='-2'>"
                     + sc.getStudentIds().size() + " students · "
                     + sc.getQuizIds().size() + " quizzes</font></html>");
             }
-            setBackground(selected ? new Color(0xE8EEFF) : UITheme.SURFACE);
+            setBackground(selected ? new Color(0x24345C) : UITheme.SURFACE);
             setForeground(UITheme.TEXT);
             setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 1, 0, UITheme.BORDER),

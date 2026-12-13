@@ -9,7 +9,7 @@ import javax.swing.*;
 import javax.swing.border.AbstractBorder;
 
 /**
- * Central design system for QuizPro.
+ * Central design system for QuizSecureX.
  * All colors, fonts, and component factories live here so every
  * screen stays visually consistent.
  */
@@ -89,12 +89,13 @@ public class UITheme {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                                     RenderingHints.VALUE_ANTIALIAS_ON);
-                Color paint = getModel().isPressed()  ? bg.darker()
+                Color paint = !isEnabled()          ? new Color(bg.getRed(), bg.getGreen(), bg.getBlue(), 70)
+                            : getModel().isPressed()  ? bg.darker()
                             : getModel().isRollover() ? bg.brighter()
                                                       : bg;
                 g2.setColor(paint);
                 g2.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
-                g2.setColor(fg);
+                g2.setColor(isEnabled() ? fg : UITheme.TEXT_MUTED);
                 g2.setFont(getFont());
                 FontMetrics fm = g2.getFontMetrics();
                 int x = (getWidth()  - fm.stringWidth(getText())) / 2;

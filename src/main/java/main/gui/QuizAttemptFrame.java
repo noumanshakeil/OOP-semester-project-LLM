@@ -79,7 +79,7 @@ public class QuizAttemptFrame extends JFrame {
         this.questions = paper.getQuestions();
         this.secondsLeft = paper.getTimeLimitSeconds();
 
-        setTitle("QuizPro — " + paper.getTitle());
+        setTitle("QuizSecureX — " + paper.getTitle());
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         setUndecorated(true);
 
@@ -191,7 +191,7 @@ public class QuizAttemptFrame extends JFrame {
             BorderFactory.createMatteBorder(1, 0, 0, 0, UITheme.BORDER),
             BorderFactory.createEmptyBorder(14, 60, 14, 60)));
 
-        prevBtn = UITheme.secondaryBtn("← Previous");
+        prevBtn = UITheme.secondaryBtn("Previous");
         prevBtn.setEnabled(false);
         prevBtn.addActionListener(e -> {
             saveCurrentAnswer();
@@ -199,7 +199,7 @@ public class QuizAttemptFrame extends JFrame {
             loadQuestion();
         });
 
-        nextBtn = UITheme.primaryBtn("Next →");
+        nextBtn = UITheme.primaryBtn("Next");
         nextBtn.addActionListener(e -> {
             saveCurrentAnswer();
             if (currentIndex >= questions.size() - 1) {
@@ -226,7 +226,7 @@ public class QuizAttemptFrame extends JFrame {
         p.add(UITheme.mutedLabel("Warnings: "));
         for (int i = 0; i < MAX_VIOLATIONS; i++) {
             JLabel dot = new JLabel("●");
-            dot.setFont(new Font("Segoe UI", Font.PLAIN, 18));
+            dot.setFont(UITheme.BODY_FONT);
             dot.setForeground(UITheme.BORDER);
             dot.setName("viol_" + i);
             p.add(dot);
@@ -265,7 +265,7 @@ public class QuizAttemptFrame extends JFrame {
         warningOverlay.setVisible(false);
 
         warningLabel = new JLabel();
-        warningLabel.setFont(new Font("Segoe UI", Font.BOLD, 20));
+        warningLabel.setFont(UITheme.HEADING_FONT);
         warningLabel.setForeground(Color.WHITE);
         warningLabel.setHorizontalAlignment(SwingConstants.CENTER);
         warningOverlay.add(warningLabel);
@@ -328,13 +328,13 @@ public class QuizAttemptFrame extends JFrame {
         icon.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JLabel title = new JLabel("Quiz Paused", JLabel.CENTER);
-        title.setFont(new Font("Segoe UI", Font.BOLD, 32));
+        title.setFont(UITheme.DISPLAY_FONT);
         title.setForeground(Color.WHITE);
         title.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JLabel msg = new JLabel(
             "<html><div style='text-align:center;color:#CCCCCC;"
-            + "font-family:Segoe UI;font-size:16pt;'>"
+            + "font-size:16pt;'>"
             + "You left the quiz window.<br>"
             + "This has been recorded as a violation.<br><br>"
             + "<span style='color:#FF4757;font-weight:bold;'>"
@@ -597,7 +597,7 @@ public class QuizAttemptFrame extends JFrame {
         qCounterLabel.setText("Question " + (currentIndex + 1) + " of " + questions.size());
         progressBar.setValue(currentIndex + 1);
         prevBtn.setEnabled(currentIndex > 0);
-        nextBtn.setText(currentIndex == questions.size() - 1 ? "Submit ✓" : "Next →");
+        nextBtn.setText(currentIndex == questions.size() - 1 ? "Submit" : "Next");
 
         JPanel card = UITheme.card();
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
@@ -605,14 +605,14 @@ public class QuizAttemptFrame extends JFrame {
         JPanel badges = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         badges.setOpaque(false);
         badges.setAlignmentX(Component.LEFT_ALIGNMENT);
-        badges.add(UITheme.badge("Q" + (currentIndex + 1), new Color(0xE8EEFF), UITheme.PRIMARY));
-        badges.add(UITheme.badge(q.getMarks() + " marks",  new Color(0xE6FFF6), UITheme.SUCCESS));
+        badges.add(UITheme.badge("Q" + (currentIndex + 1), new Color(0x24345C), UITheme.PRIMARY));
+        badges.add(UITheme.badge(q.getMarks() + " marks",  new Color(0x14352C), UITheme.SUCCESS));
         if (q.isSubjective()) {
-            badges.add(UITheme.badge("Teacher Marked", new Color(0xFFF3CD), UITheme.WARNING));
+            badges.add(UITheme.badge("Teacher Marked", new Color(0x3A2E14), UITheme.WARNING));
         }
 
         JTextArea qText = new JTextArea(q.getQuestionText());
-        qText.setFont(new Font("Segoe UI", Font.BOLD, 17));
+        qText.setFont(UITheme.HEADING_FONT);
         qText.setForeground(UITheme.TEXT);
         qText.setOpaque(false);
         qText.setEditable(false);
@@ -656,8 +656,8 @@ public class QuizAttemptFrame extends JFrame {
                     Graphics2D g2 = (Graphics2D) g.create();
                     g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                                         RenderingHints.VALUE_ANTIALIAS_ON);
-                    Color bg = isSelected()            ? new Color(0xE8EEFF)
-                             : getModel().isRollover() ? new Color(0xF5F7FF)
+                    Color bg = isSelected()            ? new Color(0x24345C)
+                             : getModel().isRollover() ? UITheme.SIDEBAR_HOVER
                              : UITheme.SURFACE;
                     g2.setColor(bg);
                     g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
@@ -699,7 +699,7 @@ public class QuizAttemptFrame extends JFrame {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                                     RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(new Color(0xFFF3CD));
+                g2.setColor(new Color(0x3A2E14));
                 g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
                 g2.setColor(new Color(0xFFB300));
                 g2.setStroke(new BasicStroke(1.5f));
@@ -711,17 +711,17 @@ public class QuizAttemptFrame extends JFrame {
         pendingBanner.setOpaque(false);
         pendingBanner.setAlignmentX(Component.LEFT_ALIGNMENT);
         pendingBanner.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 14));
-        pendingBanner.setMaximumSize(new Dimension(Integer.MAX_VALUE, 80));
+        pendingBanner.setMaximumSize(new Dimension(Integer.MAX_VALUE, 140));
 
-        JLabel pendingTitle = new JLabel("⏳  Marks Awarded After Teacher Review");
-        pendingTitle.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        pendingTitle.setForeground(new Color(0x856404));
+        JLabel pendingTitle = new JLabel("Marks awarded after teacher review");
+        pendingTitle.setFont(UITheme.SUBHEAD_FONT);
+        pendingTitle.setForeground(UITheme.WARNING);
 
         JLabel pendingDesc = new JLabel(
-            "Your answer will be read and graded by your teacher. "
-            + "You will see the marks in My Results once graded.");
-        pendingDesc.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-        pendingDesc.setForeground(new Color(0x856404));
+            "<html><body style='width:480px'>Your answer will be read and graded by your teacher. "
+            + "You will see the marks in My Results once graded.</body></html>");
+        pendingDesc.setFont(UITheme.SMALL_FONT);
+        pendingDesc.setForeground(UITheme.TEXT);
 
         pendingBanner.add(pendingTitle);
         pendingBanner.add(Box.createVerticalStrut(4));
@@ -830,7 +830,7 @@ public class QuizAttemptFrame extends JFrame {
             }
             if (!unanswered.isEmpty()) {
                 JOptionPane.showMessageDialog(this,
-                    "<html><div style='font-family:Segoe UI;'>"
+                    "<html><div>"
                     + "<b>⚠  Please answer all MCQ questions before submitting.</b><br><br>"
                     + "Unanswered: " + String.join(", ", unanswered)
                     + "<br><br>Written (subjective) questions can be left blank,<br>"
@@ -889,7 +889,7 @@ public class QuizAttemptFrame extends JFrame {
             if (secondsLeft <= 30) timerLabel.setForeground(UITheme.DANGER);
             if (secondsLeft <= 0) {
                 stopTimer();
-                showWarning("⏰  Time is up! Submitting your answers...");
+                showWarning("Time is up. Submitting your answers...");
                 new Timer(1500, ev -> {
                     ((Timer) ev.getSource()).stop();
                     saveCurrentAnswer();
