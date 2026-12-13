@@ -6,7 +6,7 @@
 
     <groupId>edu.cs353</groupId>
     <artifactId>quizsecurex</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>QuizSecureX</name>
     <description>CS-353 secure desktop quiz system</description>
 

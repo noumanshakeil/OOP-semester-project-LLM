@@ -1,5 +1,7 @@
 package main.app;
 
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Rectangle;
 import java.awt.Robot;
 import java.awt.image.BufferedImage;
@@ -7,7 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import javax.imageio.ImageIO;
+import javax.swing.JButton;
 import javax.swing.JFrame;
+import javax.swing.JPasswordField;
 import javax.swing.SwingUtilities;
 import main.gui.ChainStrip;
 import main.gui.LoginFrame;
@@ -31,6 +35,14 @@ public class UiShots {
         Thread.sleep(800);
         robot.delay(200);
         save(robot, login.getBounds(), dir.resolve("login.png"));
+
+        JButton create = findButton(login, "Create Account");
+        SwingUtilities.invokeAndWait(create::doClick);
+        Thread.sleep(400);
+        JPasswordField password = findPassword(login);
+        SwingUtilities.invokeAndWait(() -> password.setText("abc"));
+        Thread.sleep(300);
+        save(robot, login.getBounds(), dir.resolve("create-account.png"));
         login.dispose();
 
         saveChain(robot, dir.resolve("chain-intact.png"), null, true);
@@ -53,6 +65,28 @@ public class UiShots {
         Thread.sleep(900);
         save(robot, frame.getBounds(), file);
         frame.dispose();
+    }
+
+    private static JButton findButton(Component root, String text) {
+        if (root instanceof JButton button && text.equals(button.getText())) return button;
+        if (root instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                JButton found = findButton(child, text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static JPasswordField findPassword(Component root) {
+        if (root instanceof JPasswordField field && field.isShowing()) return field;
+        if (root instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                JPasswordField found = findPassword(child);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static void save(Robot robot, Rectangle bounds, Path file) throws Exception {

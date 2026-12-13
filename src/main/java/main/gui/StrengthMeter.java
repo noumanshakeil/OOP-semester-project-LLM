@@ -7,58 +7,46 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import javax.swing.JComponent;
 import main.utils.SecurityUtil;
+import main.utils.Validator;
 
-/** Four-segment meter. The password itself is not stored. */
+/** Four-segment meter plus the one-line hint from {@link Validator#assessPassword}. */
 public class StrengthMeter extends JComponent {
 
     private int score;
-    private String label = " ";
+    private String hint = "Use 8–128 characters, with a letter and a digit.";
 
-    public void setPassword(char[] password) {
-        score = score(password);
+    public void setPassword(char[] password, String username) {
+        String text = password == null ? "" : new String(password);
         SecurityUtil.wipe(password);
-        label = switch (score) {
-            case 0, 1 -> "Too short";
-            case 2 -> "Add a letter and a digit";
-            case 3 -> "Acceptable";
-            default -> "Strong";
-        };
-        if (score == 0) label = " ";
+        Validator.PasswordAssessment assessment = Validator.assessPassword(text, username);
+        score = assessment.score();
+        hint = assessment.hint();
         repaint();
+        revalidate();
     }
 
-    public static int score(char[] password) {
-        if (password == null || password.length == 0) return 0;
-        boolean letter = false, digit = false, extra = false;
-        for (char c : password) {
-            if (Character.isLetter(c)) letter = true;
-            else if (Character.isDigit(c)) digit = true;
-            else if (!Character.isISOControl(c)) extra = true;
-        }
-        int s = 0;
-        if (password.length >= 8) s++;
-        if (letter && digit) s++;
-        if (password.length >= 12) s++;
-        if (extra || (letter && digit && password.length >= 10)) s++;
-        return Math.min(4, s);
-    }
+    public String hint() { return hint; }
 
-    public String label() { return label; }
+    public int score() { return score; }
 
     @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         int gap = 4;
-        int w = (getWidth() - gap * 3) / 4;
+        int w = Math.max(8, (getWidth() - gap * 3) / 4);
         int h = 6;
         Color on = score <= 1 ? UITheme.DANGER : score == 2 ? UITheme.WARNING : UITheme.SUCCESS;
         for (int i = 0; i < 4; i++) {
             g2.setColor(i < score ? on : UITheme.BORDER);
-            g2.fillRoundRect(i * (w + gap), 0, w, h, h, h);
+            g2.fillRoundRect(i * (w + gap), 2, w, h, h, h);
         }
+        g2.setFont(UITheme.SMALL_FONT);
+        g2.setColor(score <= 1 ? UITheme.TEXT_MUTED : score == 2 ? UITheme.WARNING : UITheme.TEXT);
+        g2.drawString(hint == null ? "" : hint, 0, 26);
         g2.dispose();
     }
 
-    @Override public Dimension getPreferredSize() { return new Dimension(200, 8); }
-    @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, 8); }
+    @Override public Dimension getPreferredSize() { return new Dimension(280, 34); }
+    @Override public Dimension getMinimumSize() { return new Dimension(160, 34); }
+    @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, 34); }
 }

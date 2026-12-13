@@ -1,5 +1,6 @@
 package main.gui;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.FlatDarkLaf;
 import java.awt.*;
 import java.awt.geom.RoundRectangle2D;
@@ -124,7 +125,25 @@ public class UITheme {
     public static JPasswordField passwordField() {
         JPasswordField f = new JPasswordField(20);
         styleInput(f);
+        char echo = BODY_FONT.canDisplay('\u2022') ? '\u2022' : '*';
+        f.setEchoChar(echo);
+        f.putClientProperty(FlatClientProperties.STYLE, "showRevealButton: true");
         return f;
+    }
+
+    /** Shows the password through FlatLaf's eye toggle, once the field has a UI. */
+    public static void revealPassword(JPasswordField field) {
+        boolean toggled = false;
+        for (Component c : field.getComponents()) {
+            if (c instanceof javax.swing.JToggleButton toggle) {
+                toggle.setSelected(true);
+                toggled = true;
+            }
+        }
+        if (!toggled) {
+            field.putClientProperty("FlatLaf.internal.FlatPasswordFieldUI.revealSelected", Boolean.TRUE);
+            field.setEchoChar((char) 0);
+        }
     }
 
     public static JTextArea textArea(int rows, int cols) {
@@ -147,9 +166,10 @@ public class UITheme {
         f.setBackground(FIELD);
         f.setForeground(TEXT);
         f.setCaretColor(PRIMARY);
+        int right = f instanceof JPasswordField ? 36 : 14;
         f.setBorder(BorderFactory.createCompoundBorder(
             new RoundBorder(BORDER, 1, 10),
-            BorderFactory.createEmptyBorder(9, 14, 9, 14)
+            BorderFactory.createEmptyBorder(9, 14, 9, right)
         ));
         f.setPreferredSize(new Dimension(260, 44));
     }
@@ -302,6 +322,9 @@ public class UITheme {
         try {
             FlatDarkLaf.setup();
         } catch (Exception ignored) {}
+        UIManager.put("PasswordFieldUI", PasswordFieldUI.class.getName());
+        UIManager.put("PasswordField.showRevealButton", true);
+        UIManager.put("PasswordField.showCapsLock", true);
         UIManager.put("defaultFont", BODY_FONT);
         UIManager.put("Component.arc", 14);
         UIManager.put("Button.arc", 12);

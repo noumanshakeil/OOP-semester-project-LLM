@@ -1,5 +1,7 @@
 package main.utils;
 
+import java.util.Locale;
+import java.util.Set;
 import main.exceptions.InvalidInputException;
 
 /**
@@ -43,6 +45,61 @@ public final class Validator {
             throw new InvalidInputException("Password must not match the username.");
         }
     }
+
+    /**
+     * Live hint for create-account and change-password. A failing
+     * {@link #password} rule is reported as a requirement. Uppercase,
+     * lowercase, a symbol, a longer length, a common password, and a
+     * username embedded in the password are suggestions: the server still
+     * accepts a password that only meets {@link #password}.
+     */
+    public static PasswordAssessment assessPassword(String password, String username) {
+        if (password == null || password.isEmpty()) {
+            return new PasswordAssessment(0, "Use 8–128 characters, with a letter and a digit.");
+        }
+        if (password.length() < 8) {
+            return new PasswordAssessment(1, "Too short. Use at least 8 characters.");
+        }
+        if (password.length() > 128) {
+            return new PasswordAssessment(1, "Too long. Use at most 128 characters.");
+        }
+        boolean letter = false, digit = false, upper = false, lower = false, symbol = false, control = false;
+        for (int i = 0; i < password.length(); i++) {
+            char c = password.charAt(i);
+            if (Character.isISOControl(c)) control = true;
+            else if (Character.isUpperCase(c)) { upper = true; letter = true; }
+            else if (Character.isLowerCase(c)) { lower = true; letter = true; }
+            else if (Character.isLetter(c)) letter = true;
+            else if (Character.isDigit(c)) digit = true;
+            else symbol = true;
+        }
+        if (control) return new PasswordAssessment(1, "Remove control characters.");
+        if (!letter) return new PasswordAssessment(1, "Add a letter.");
+        if (!digit) return new PasswordAssessment(1, "Add a digit.");
+        if (username != null && !username.isBlank() && password.equalsIgnoreCase(username)) {
+            return new PasswordAssessment(1, "Don't use your username as the password.");
+        }
+        String lowerPassword = password.toLowerCase(Locale.ROOT);
+        if (COMMON.contains(lowerPassword)) {
+            return new PasswordAssessment(2, "Accepted, but this password is too common.");
+        }
+        if (username != null && username.length() >= 3
+                && lowerPassword.contains(username.toLowerCase(Locale.ROOT))) {
+            return new PasswordAssessment(2, "Accepted, but it contains your username.");
+        }
+        if (!upper) return new PasswordAssessment(3, "Accepted. Add an uppercase letter to make it stronger.");
+        if (!lower) return new PasswordAssessment(3, "Accepted. Add a lowercase letter to make it stronger.");
+        if (!symbol) return new PasswordAssessment(3, "Accepted. Add a symbol to make it stronger.");
+        if (password.length() < 12) return new PasswordAssessment(3, "Accepted. A longer password is stronger.");
+        return new PasswordAssessment(4, "Strong password.");
+    }
+
+    public record PasswordAssessment(int score, String hint) {}
+
+    private static final Set<String> COMMON = Set.of(
+        "password", "password1", "password123", "qwerty123", "letmein1",
+        "welcome1", "admin123", "iloveyou1", "abc12345", "changeme1"
+    );
 
     public static void role(String role) {
         if (role == null || !(role.equals("STUDENT") || role.equals("TEACHER"))) {

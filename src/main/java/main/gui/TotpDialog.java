@@ -73,7 +73,7 @@ public final class TotpDialog {
         final char[] password;
         private JPasswordFieldBox(char[] password) { this.password = password; }
         static JPasswordFieldBox ask(Component parent) {
-            javax.swing.JPasswordField field = new javax.swing.JPasswordField();
+            javax.swing.JPasswordField field = UITheme.passwordField();
             int ok = JOptionPane.showConfirmDialog(parent,
                 new Object[] {"Current password", field},
                 "Confirm password",

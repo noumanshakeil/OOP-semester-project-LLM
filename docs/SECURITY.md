@@ -110,6 +110,14 @@ Question order and option order are shuffled from a stored seed so the attempt c
 
 Violations are counted on the exam session, capped at 3, and written to the audit log. The submitted attempt stores that server-side count.
 
+### Password entry
+
+Sign-in does not show a strength meter. Create account and change password do. The meter’s required checks are the same as `Validator.password`: 8–128 characters, a letter, a digit, no control characters, and not the username. Uppercase, lowercase, a symbol, length beyond 12, a common password, and a username buried inside the password are suggestions. The server still accepts a password that only meets the required checks.
+
+Suggest strong password uses `SecureRandom` to build 16 characters with an uppercase letter, a lowercase letter, a digit, and a symbol, skipping the look-alike characters O, 0, l, and 1. It fills both fields and reveals the password once. The eye control is FlatLaf’s reveal button, and caps-lock warning stays on.
+
+The caret uses the same advance as the painted echo character. Swing’s password view places the caret with `FontMetrics.charWidth` and paints with `Font.getStringBounds`. Those widths differ for the bullet, so after a few characters the caret sat on the last bullet. `PasswordFieldUI` records the painter’s advance and reuses it for the caret.
+
 ### Keystroke signal
 
 This is a risk signal, not a second password. The password field records dwell and flight times. The profile stores only per-feature mean and second moment, encrypted under the master key. Five typed samples enrol the user.

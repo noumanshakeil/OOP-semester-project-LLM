@@ -119,7 +119,7 @@ $version = $xml.SelectSingleNode("/m:project/m:version", $ns).InnerText
 if ([string]::IsNullOrWhiteSpace($version)) { throw "No version in pom.xml" }
 $appVersion = ($version -replace '-.*$', '')
 if ($appVersion -notmatch '^\d+(\.\d+){0,3}$') {
-    throw "pom version '$version' is not a numeric jpackage app version. Use a version such as 1.0.0."
+    throw "pom version '$version' is not a numeric jpackage app version. Use a version such as 1.0.1."
 }
 
 $tmp = Join-Path $BuildRoot "tmp"
