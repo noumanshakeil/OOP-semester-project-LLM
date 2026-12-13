@@ -134,17 +134,14 @@ public class UITheme {
 
     /** Shows the password through FlatLaf's eye toggle, once the field has a UI. */
     public static void revealPassword(JPasswordField field) {
-        boolean toggled = false;
         for (Component c : field.getComponents()) {
             if (c instanceof javax.swing.JToggleButton toggle) {
-                toggle.setSelected(true);
-                toggled = true;
+                if (!toggle.isSelected()) toggle.doClick();
+                return;
             }
         }
-        if (!toggled) {
-            field.putClientProperty("FlatLaf.internal.FlatPasswordFieldUI.revealSelected", Boolean.TRUE);
-            field.setEchoChar((char) 0);
-        }
+        field.putClientProperty("FlatLaf.internal.FlatPasswordFieldUI.revealSelected", Boolean.TRUE);
+        field.setEchoChar((char) 0);
     }
 
     public static JTextArea textArea(int rows, int cols) {

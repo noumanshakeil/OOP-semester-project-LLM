@@ -4,18 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.GraphicsEnvironment;
-import java.awt.Rectangle;
-import java.awt.font.FontRenderContext;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
-import javax.swing.JFrame;
-import javax.swing.JPasswordField;
-import javax.swing.SwingUtilities;
-import main.gui.PasswordFieldUI;
-import main.gui.UITheme;
+import java.util.concurrent.TimeUnit;
+import main.gui.EchoCaretCheck;
 import main.security.auth.PasswordGenerator;
 import main.utils.SecurityUtil;
 import main.utils.Validator;
@@ -70,41 +64,31 @@ class PasswordGeneratorTest {
         assertTrue(Validator.assessPassword("abcdefgh1", "ada").hint().startsWith("Accepted"));
     }
 
+    /**
+     * Caret versus the last painted dot, at the scales Windows uses.
+     * Each scale is its own JVM because {@code sun.java2d.uiScale} is read once.
+     */
     @Test
-    void caretUsesThePaintedEchoAdvance() throws Exception {
+    void caretSitsAfterTheLastDotAtEveryScale() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
-        SwingUtilities.invokeAndWait(() -> {
-            UITheme.apply();
-            JPasswordField field = UITheme.passwordField();
-            assertTrue(field.getUI() instanceof PasswordFieldUI);
-            field.setText("a".repeat(40));
-            JFrame frame = new JFrame();
-            frame.add(field);
-            frame.pack();
-            frame.setVisible(true);
-            try {
-                field.paint(field.getGraphics());
-                int length = field.getPassword().length;
-                Rectangle start = field.modelToView(0);
-                Rectangle end = field.modelToView(length);
-                int caretSpan = end.x - start.x;
-                Font font = field.getFont();
-                FontMetrics fm = field.getFontMetrics(font);
-                FontRenderContext frc = fm.getFontRenderContext();
-                float advance = (float) font.getStringBounds(
-                    Character.toString(field.getEchoChar()), frc).getWidth();
-                int boundsSpan = Math.round(advance * length);
-                int metricSpan = fm.charWidth(field.getEchoChar()) * length;
-                assertTrue(Math.abs(caretSpan - boundsSpan) <= 1,
-                    "caret " + caretSpan + " bounds " + boundsSpan + " charWidth " + metricSpan);
-                if (Math.abs(boundsSpan - metricSpan) > 2) {
-                    assertTrue(Math.abs(caretSpan - boundsSpan) < Math.abs(caretSpan - metricSpan));
-                }
-            } catch (Exception ex) {
-                throw new RuntimeException(ex);
-            } finally {
-                frame.dispose();
-            }
-        });
+        String java = ProcessHandle.current().info().command()
+            .orElse(System.getProperty("java.home") + "/bin/java");
+        String classpath = System.getProperty("java.class.path");
+        for (String scale : List.of("1.0", "1.25", "1.5", "2.0")) {
+            Process process = new ProcessBuilder(
+                java,
+                "-Dsun.java2d.uiScale.enabled=true",
+                "-Dsun.java2d.uiScale=" + scale,
+                "-cp", classpath,
+                EchoCaretCheck.class.getName(),
+                scale)
+                .redirectErrorStream(true)
+                .start();
+            String output = new String(process.getInputStream().readAllBytes());
+            boolean finished = process.waitFor(60, TimeUnit.SECONDS);
+            assertTrue(finished, "scale " + scale + " did not finish\n" + output);
+            assertEquals(0, process.exitValue(), "scale " + scale + "\n" + output);
+            assertTrue(output.contains("OK scale=" + scale), output);
+        }
     }
 }

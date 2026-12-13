@@ -118,7 +118,7 @@ Sign-in does not show a strength meter. Create account and change password do. T
 
 Suggest strong password uses `SecureRandom` to build 16 characters with an uppercase letter, a lowercase letter, a digit, and a symbol, skipping the look-alike characters O, 0, l, and 1. It fills both fields and reveals the password once. The eye control is FlatLaf’s reveal button, and caps-lock warning stays on.
 
-The caret uses the same advance as the painted echo character. Swing’s password view places the caret with `FontMetrics.charWidth` and paints with `Font.getStringBounds`. Those widths differ for the bullet, so after a few characters the caret sat on the last bullet. `PasswordFieldUI` records the painter’s advance and reuses it for the caret.
+The caret uses the same user-space advance as the painted echo character, taken from the component font. Swing’s own password view places the caret with `FontMetrics.charWidth` and steps the dots with `Font.getStringBounds` on the graphics font. At 150% display scaling those differ by about a pixel per dot, so the caret walks past the last bullet. `PasswordFieldUI` does not use the graphics font metrics for that step.
 
 ### Keystroke signal
 

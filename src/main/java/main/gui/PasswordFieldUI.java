@@ -1,13 +1,12 @@
 package main.gui;
 
 import com.formdev.flatlaf.ui.FlatPasswordFieldUI;
-import java.awt.Container;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.font.FontRenderContext;
+import java.awt.geom.Rectangle2D;
 import javax.swing.JComponent;
 import javax.swing.JPasswordField;
 import javax.swing.plaf.ComponentUI;
@@ -18,14 +17,15 @@ import javax.swing.text.Position;
 import javax.swing.text.View;
 
 /**
- * FlatLaf password field whose caret, hit testing, and preferred width
- * use the same advance as the painted echo glyph.
+ * FlatLaf password field whose caret and echo glyphs share one advance.
  *
- * <p>{@link PasswordView} paints with {@code Font.getStringBounds} (the
- * float path) but places the caret with {@code FontMetrics.charWidth}.
- * For the bullet those widths differ, and the error stacks until the caret
- * sits on the last glyph. This view records the advance the painter
- * actually returned and reuses it.
+ * <p>Swing's password view paints with {@code Font.getStringBounds} on the
+ * <em>graphics</em> font metrics and places the caret with
+ * {@code FontMetrics.charWidth} on the <em>component</em>. At 150% display
+ * scaling those two widths differ by about a pixel per dot, so the caret
+ * walks off the last bullet. Both the painter and {@code modelToView2D}
+ * use the component font's user-space bounds here, which is the same
+ * context Swing uses to measure text inside a scaled window.
  */
 public class PasswordFieldUI extends FlatPasswordFieldUI {
 
@@ -38,9 +38,19 @@ public class PasswordFieldUI extends FlatPasswordFieldUI {
         return new EchoPasswordView(elem);
     }
 
+    /**
+     * User-space width of one echo glyph. Not {@code Graphics.getFontMetrics}:
+     * on a scaled Windows surface that context is a device-pixel width.
+     */
+    static float echoAdvance(JPasswordField field) {
+        char echo = field.getEchoChar();
+        Font font = field.getFont();
+        FontRenderContext frc = field.getFontMetrics(font).getFontRenderContext();
+        float width = (float) font.getStringBounds(Character.toString(echo), frc).getWidth();
+        return width > 0f ? width : 1f;
+    }
+
     static final class EchoPasswordView extends PasswordView {
-        private float paintedAdvance = -1f;
-        private char measuredEcho;
 
         EchoPasswordView(Element elem) {
             super(elem);
@@ -48,32 +58,24 @@ public class PasswordFieldUI extends FlatPasswordFieldUI {
 
         @Override
         protected float drawEchoCharacter(Graphics2D g, float x, float y, char c) {
-            float next = super.drawEchoCharacter(g, x, y, c);
-            float adv = next - x;
-            if (adv > 0f) {
-                paintedAdvance = adv;
-                measuredEcho = c;
-            }
-            return next;
+            super.drawEchoCharacter(g, x, y, c);
+            JPasswordField field = (JPasswordField) getContainer();
+            return x + echoAdvance(field);
         }
 
         @Override
         protected int drawEchoCharacter(Graphics g, int x, int y, char c) {
-            if (g instanceof Graphics2D g2) {
-                return Math.round(drawEchoCharacter(g2, (float) x, (float) y, c));
-            }
-            return super.drawEchoCharacter(g, x, y, c);
+            super.drawEchoCharacter(g, x, y, c);
+            return Math.round(x + echoAdvance((JPasswordField) getContainer()));
         }
 
         @Override
         public Shape modelToView(int pos, Shape a, Position.Bias b) throws BadLocationException {
             JPasswordField field = echoField();
             if (field == null) return super.modelToView(pos, a, b);
-            Rectangle r = bounds(adjustAllocation(a));
-            int index = pos - getStartOffset();
-            r.x = Math.round(r.x + advance(field) * index);
-            r.width = 1;
-            return r;
+            Rectangle2D alloc = adjustAllocation(a).getBounds2D();
+            float x = (float) (alloc.getX() + echoAdvance(field) * (pos - getStartOffset()));
+            return new Rectangle2D.Float(x, (float) alloc.getY(), 1f, (float) alloc.getHeight());
         }
 
         @Override
@@ -81,9 +83,9 @@ public class PasswordFieldUI extends FlatPasswordFieldUI {
             if (bias != null && bias.length > 0) bias[0] = Position.Bias.Forward;
             JPasswordField field = echoField();
             if (field == null) return super.viewToModel(x, y, a, bias);
-            Rectangle alloc = bounds(adjustAllocation(a));
-            float adv = advance(field);
-            int n = adv <= 0f ? 0 : (int) ((x - alloc.x) / adv);
+            Rectangle2D alloc = adjustAllocation(a).getBounds2D();
+            float adv = echoAdvance(field);
+            int n = adv <= 0f ? 0 : (int) ((x - alloc.getX()) / adv);
             int length = getDocument().getLength();
             if (n < 0) n = 0;
             if (n > length) n = length;
@@ -95,27 +97,12 @@ public class PasswordFieldUI extends FlatPasswordFieldUI {
             if (axis != X_AXIS) return super.getPreferredSpan(axis);
             JPasswordField field = echoField();
             if (field == null) return super.getPreferredSpan(axis);
-            return advance(field) * getDocument().getLength();
+            return echoAdvance(field) * getDocument().getLength();
         }
 
         private JPasswordField echoField() {
-            Container c = getContainer();
-            if (c instanceof JPasswordField field && field.echoCharIsSet()) return field;
+            if (getContainer() instanceof JPasswordField field && field.echoCharIsSet()) return field;
             return null;
-        }
-
-        private float advance(JPasswordField field) {
-            char echo = field.getEchoChar();
-            if (paintedAdvance > 0f && measuredEcho == echo) return paintedAdvance;
-            Font font = field.getFont();
-            FontRenderContext frc = field.getFontMetrics(font).getFontRenderContext();
-            float w = (float) font.getStringBounds(Character.toString(echo), frc).getWidth();
-            return w > 0f ? w : 1f;
-        }
-
-        private static Rectangle bounds(Shape shape) {
-            if (shape instanceof Rectangle r) return new Rectangle(r);
-            return shape.getBounds();
         }
     }
 }
