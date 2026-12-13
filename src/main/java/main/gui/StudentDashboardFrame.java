@@ -9,8 +9,9 @@ import java.util.List;
 import java.util.Set;
 import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
-import main.dao.AttemptDAO;
 import main.model.*;
+import main.security.authz.Session;
+import main.service.AttemptService;
 import main.service.ClassService;
 
 /**
@@ -21,20 +22,22 @@ import main.service.ClassService;
  */
 public class StudentDashboardFrame extends JFrame {
 
+    private final Session      session;
     private final Student      student;
     private final ClassService classService  = new ClassService();
-    private final AttemptDAO   attemptDAO    = new AttemptDAO();
+    private final AttemptService attemptService = new AttemptService();
 
     private final SchoolClass  enrolledClass;
     private final List<Quiz>   quizzes;
     /** IDs of quizzes this student has already attempted — loaded once on open. */
     private final Set<Integer> attemptedIds;
 
-    public StudentDashboardFrame(Student student) {
-        this.student       = student;
-        this.enrolledClass = classService.getClassForStudent(student);
-        this.quizzes       = classService.getQuizzesForStudent(student);
-        this.attemptedIds  = attemptDAO.attemptedQuizIds(student.getId());
+    public StudentDashboardFrame(Session session) {
+        this.session       = session;
+        this.student       = session.asStudent();
+        this.enrolledClass = classService.getClassForStudent(session);
+        this.quizzes       = classService.getQuizzesForStudent(session);
+        this.attemptedIds  = attemptService.attemptedQuizIds(session);
 
         setTitle("QuizPro — Student");
         setSize(860, 640);
@@ -83,9 +86,17 @@ public class StudentDashboardFrame extends JFrame {
         right.add(UITheme.badge(
             "🎓  " + student.getUsername(),
             new Color(255, 255, 255, 30), Color.WHITE));
+        JButton pwBtn = UITheme.roundBtn("Password", UITheme.PRIMARY, Color.WHITE);
+        pwBtn.setPreferredSize(new Dimension(100, 32));
+        pwBtn.addActionListener(e -> PasswordDialog.show(this, session));
         JButton logoutBtn = UITheme.roundBtn("Logout", UITheme.DANGER, Color.WHITE);
         logoutBtn.setPreferredSize(new Dimension(90, 32));
-        logoutBtn.addActionListener(e -> { dispose(); new LoginFrame(); });
+        logoutBtn.addActionListener(e -> {
+            session.clearSecrets();
+            dispose();
+            new LoginFrame();
+        });
+        right.add(pwBtn);
         right.add(logoutBtn);
 
         header.add(left,  BorderLayout.WEST);
@@ -274,7 +285,15 @@ public class StudentDashboardFrame extends JFrame {
             JButton startBtn = UITheme.primaryBtn("Start Quiz →");
             startBtn.setPreferredSize(new Dimension(Integer.MAX_VALUE, 36));
             startBtn.setFont(new Font("Segoe UI", Font.BOLD, 13));
-            startBtn.addActionListener(e -> { dispose(); new QuizAttemptFrame(quiz, student); });
+            startBtn.addActionListener(e -> {
+                try {
+                    var paper = attemptService.startExam(session, quiz.getId());
+                    dispose();
+                    new QuizAttemptFrame(session, paper);
+                } catch (RuntimeException ex) {
+                    ErrorDialog.show(this, ex);
+                }
+            });
             content.add(startBtn);
         }
 
@@ -315,7 +334,7 @@ public class StudentDashboardFrame extends JFrame {
         panel.add(sectionRow, BorderLayout.NORTH);
 
         // Load all attempts for this student
-        List<AttemptRecord> records = attemptDAO.findByStudentId(student.getId());
+        List<AttemptRecord> records = attemptService.myAttempts(session);
 
         if (records.isEmpty()) {
             JPanel empty = new JPanel(new GridBagLayout());
@@ -381,8 +400,8 @@ public class StudentDashboardFrame extends JFrame {
         wrapper.add(statsRow, BorderLayout.NORTH);
 
         // ── Results table ────────────────────────────────────────────────
-        String[] cols = {"Quiz", "Score", "Percentage", "Status", "Violations", "Date"};
-        Object[][] data = new Object[records.size()][6];
+        String[] cols = {"Quiz", "Score", "Percentage", "Status", "Violations", "Date", "Receipt"};
+        Object[][] data = new Object[records.size()][7];
         SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy  HH:mm");
 
         for (int i = 0; i < records.size(); i++) {
@@ -396,6 +415,7 @@ public class StudentDashboardFrame extends JFrame {
                 : getGradeLabel(res.getPercentage());
             data[i][4] = r.getViolations() > 0 ? "⚠ " + r.getViolations() : "—";
             data[i][5] = sdf.format(new Date(r.getTimestamp()));
+            data[i][6] = r.getFingerprint();
         }
 
         JTable table = new JTable(data, cols) {
@@ -421,7 +441,7 @@ public class StudentDashboardFrame extends JFrame {
             BorderFactory.createMatteBorder(0, 0, 1, 0, UITheme.BORDER));
 
         // Column widths
-        int[] widths = {0, 90, 90, 200, 80, 160};
+        int[] widths = {0, 90, 90, 180, 80, 150, 140};
         for (int i = 0; i < widths.length; i++) {
             if (widths[i] > 0) {
                 table.getColumnModel().getColumn(i).setMaxWidth(widths[i]);
@@ -455,7 +475,7 @@ public class StudentDashboardFrame extends JFrame {
 
         // Hint
         JLabel hint = UITheme.mutedLabel(
-            "Pending marks will update once your teacher reviews your written answers.");
+            "Your receipt fingerprint is in the last column. A teacher can check it in Integrity Center.");
         hint.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
         wrapper.add(hint, BorderLayout.SOUTH);
 

@@ -4,21 +4,31 @@ import javax.swing.SwingUtilities;
 import main.db.DatabaseManager;
 import main.gui.LoginFrame;
 import main.gui.UITheme;
+import main.security.audit.AuditEventType;
+import main.security.audit.AuditLog;
+import main.security.audit.ChainReport;
+import main.service.IntegrityService;
 
 public class Launcher {
 
     public static void main(String[] args) {
+        if (args.length > 0 && "verify".equalsIgnoreCase(args[0])) {
+            AuditVerifyCli.main(new String[0]);
+            return;
+        }
 
-        // 1. Initialise SQLite database (creates quizpro.db if it doesn't exist)
         DatabaseManager.initialize();
+        DemoSeeder.seedIfEmpty();
 
-        // 2. Close DB connection cleanly when JVM exits (any path)
+        ChainReport report = new IntegrityService().verifyQuiet();
+        DatabaseManager.tx(() -> new AuditLog().append(AuditEventType.VERIFICATION_RUN, null,
+            "startup;" + (report.ok ? "ok" : "bad seq=" + report.firstBadSeq)));
+        if (!report.ok) {
+            System.err.println("[AUDIT] " + report);
+        }
+
         Runtime.getRuntime().addShutdownHook(new Thread(DatabaseManager::close));
-
-        // 3. Apply global Swing theme tweaks
         UITheme.apply();
-
-        // 4. Open login window on the Event Dispatch Thread
         SwingUtilities.invokeLater(LoginFrame::new);
     }
 }

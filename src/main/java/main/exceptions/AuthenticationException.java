@@ -1,7 +1,7 @@
 package main.exceptions;
 
-public class AuthenticationException extends Exception {
-    public AuthenticationException(String msg) {
-        super(msg);
+public class AuthenticationException extends RuntimeException {
+    public AuthenticationException(String message) {
+        super(message);
     }
 }

@@ -2,8 +2,11 @@ package main.gui;
 
 import java.awt.*;
 import javax.swing.*;
-import main.model.*;
+import main.security.auth.KeystrokeSample;
+import main.security.authz.RiskLevel;
+import main.security.authz.Session;
 import main.service.AuthService;
+import main.utils.SecurityUtil;
 
 /**
  * Login screen.
@@ -17,6 +20,7 @@ public class LoginFrame extends JFrame {
     private JLabel         statusLabel;
 
     private final AuthService authService = new AuthService();
+    private final PasswordTimingCapture typing = new PasswordTimingCapture();
 
     public LoginFrame() {
         setTitle("QuizPro");
@@ -119,6 +123,7 @@ public class LoginFrame extends JFrame {
         passwordField = UITheme.passwordField();
         passwordField.setAlignmentX(Component.LEFT_ALIGNMENT);
         passwordField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        passwordField.addKeyListener(typing);
 
         // status
         statusLabel = UITheme.colorLabel(" ", UITheme.DANGER);
@@ -163,33 +168,45 @@ public class LoginFrame extends JFrame {
     // ── Actions ──────────────────────────────────────────────────────────
     private void handleLogin() {
         String u = usernameField.getText().trim();
-        String p = new String(passwordField.getPassword());
+        char[] p = passwordField.getPassword();
         statusLabel.setText(" ");
 
-        if (u.isEmpty() || p.isEmpty()) {
+        if (u.isEmpty() || p.length == 0) {
+            SecurityUtil.wipe(p);
             statusLabel.setText("⚠  Please fill in all fields.");
             return;
         }
 
+        KeystrokeSample sample = typing.snapshot();
         try {
-            User user = authService.login(u, p);
-            dispose();
-            if (user instanceof Student s) {
-                new StudentDashboardFrame(s);
-            } else if (user instanceof Teacher t) {
-                new TeacherDashboardFrame(t);   // full dashboard, not just create frame
+            Session session = authService.login(u, p, sample);
+            if (session.risk() == RiskLevel.MEDIUM) {
+                JOptionPane.showMessageDialog(this,
+                    "Unusual typing was recorded and sent to the audit log.\n"
+                    + "Waiting a moment before continuing.",
+                    "Additional check",
+                    JOptionPane.WARNING_MESSAGE);
+                try { Thread.sleep(2000); } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
             }
+            typing.reset();
+            dispose();
+            if (session.isStudent()) new StudentDashboardFrame(session);
+            else new TeacherDashboardFrame(session);
         } catch (RuntimeException ex) {
-            statusLabel.setText("✗  " + ex.getMessage());
+            typing.reset();
+            statusLabel.setText("✗  " + ErrorDialog.safeText(ex));
         }
     }
 
     private void handleSignup() {
         String u = usernameField.getText().trim();
-        String p = new String(passwordField.getPassword());
+        char[] p = passwordField.getPassword();
         statusLabel.setText(" ");
 
-        if (u.isEmpty() || p.isEmpty()) {
+        if (u.isEmpty() || p.length == 0) {
+            SecurityUtil.wipe(p);
             statusLabel.setText("⚠  Please fill in all fields.");
             return;
         }
@@ -198,10 +215,26 @@ public class LoginFrame extends JFrame {
         String role = (String) JOptionPane.showInputDialog(
             this, "Select your role:", "Create Account",
             JOptionPane.QUESTION_MESSAGE, null, roles, roles[0]);
-        if (role == null) return;
+        if (role == null) {
+            SecurityUtil.wipe(p);
+            return;
+        }
+
+        String invite = null;
+        if ("TEACHER".equals(role)) {
+            invite = JOptionPane.showInputDialog(this,
+                "Teacher accounts need the invite code from your lab lead:",
+                "Teacher invite",
+                JOptionPane.QUESTION_MESSAGE);
+            if (invite == null) {
+                SecurityUtil.wipe(p);
+                return;
+            }
+        }
 
         try {
-            authService.signup(u, p, role);
+            authService.signup(u, p, role, invite);
+            typing.reset();
             JOptionPane.showMessageDialog(
                 this,
                 "Account created! You can now sign in.",
@@ -209,7 +242,7 @@ public class LoginFrame extends JFrame {
                 JOptionPane.INFORMATION_MESSAGE
             );
         } catch (RuntimeException ex) {
-            statusLabel.setText("✗  " + ex.getMessage());
+            statusLabel.setText("✗  " + ErrorDialog.safeText(ex));
         }
     }
 }

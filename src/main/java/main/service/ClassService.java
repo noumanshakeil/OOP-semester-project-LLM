@@ -1,99 +1,126 @@
 package main.service;
 
-import main.dao.*;
-import main.model.*;
-import java.util.*;
+import main.dao.ClassDAO;
+import main.dao.QuizDAO;
+import main.dao.UserDAO;
+import main.db.DatabaseManager;
+import main.exceptions.InvalidInputException;
+import main.model.Quiz;
+import main.model.SchoolClass;
+import main.model.Student;
+import main.model.User;
+import main.security.audit.AuditEventType;
+import main.security.audit.AuditLog;
+import main.security.authz.Authorizer;
+import main.security.authz.Session;
+import main.utils.Validator;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ClassService {
 
     private final ClassDAO classDAO = new ClassDAO();
-    private final QuizDAO  quizDAO  = new QuizDAO();
-    private final UserDAO  userDAO  = new UserDAO();
+    private final QuizDAO quizDAO = new QuizDAO();
+    private final UserDAO userDAO = new UserDAO();
+    private final Authorizer authz = new Authorizer();
+    private final AuditLog audit = new AuditLog();
 
-    // ── Class CRUD ────────────────────────────────────────────────────────
-
-    public SchoolClass createClass(String name, Teacher teacher) {
-        if (name == null || name.isBlank())
-            throw new IllegalArgumentException("Class name cannot be blank.");
-        SchoolClass sc = new SchoolClass(0, name.trim(), teacher.getId());
-        return classDAO.save(sc);
+    public SchoolClass createClass(Session session, String name) {
+        authz.requireTeacher(session);
+        String clean = Validator.className(name);
+        SchoolClass sc = new SchoolClass(0, clean, session.userId());
+        DatabaseManager.tx(() -> {
+            classDAO.save(sc);
+            audit.append(AuditEventType.QUIZ_EDIT, session, "create-class id=" + sc.getId());
+        });
+        return sc;
     }
 
-    public List<SchoolClass> getClassesForTeacher(Teacher teacher) {
-        return classDAO.findByTeacherId(teacher.getId());
+    public List<SchoolClass> getClassesForTeacher(Session session) {
+        authz.requireTeacher(session);
+        return classDAO.findByTeacherId(session.userId());
     }
 
-    public SchoolClass findById(int classId) {
+    public SchoolClass findOwned(Session session, int classId) {
+        authz.requireOwnsClass(session, classId);
         return classDAO.findById(classId);
     }
 
-    // ── Enrolment ─────────────────────────────────────────────────────────
-
-    public void enrollStudentByUsername(SchoolClass sc, String username) {
+    public void enrollStudentByUsername(Session session, SchoolClass sc, String username) {
+        authz.requireOwnsClass(session, sc.getId());
+        Validator.username(username);
         User user = userDAO.findByUsername(username);
-        if (user == null)
-            throw new RuntimeException("No user found with username: " + username);
-        if (!(user instanceof Student))
-            throw new RuntimeException(username + " is not a student.");
-
-        // Remove from any previous class first
-        classDAO.removeStudentFromAll(user.getId());
-
-        // Persist enrolment
-        classDAO.enrollStudent(sc.getId(), user.getId());
+        if (user == null || !(user instanceof Student)) {
+            throw new InvalidInputException("No student has that username.");
+        }
+        int studentId = user.getId();
+        DatabaseManager.tx(() -> {
+            classDAO.removeStudentFromAll(studentId);
+            classDAO.enrollStudent(sc.getId(), studentId);
+            audit.append(AuditEventType.QUIZ_EDIT, session,
+                "enrol class=" + sc.getId() + ";student=" + studentId);
+        });
     }
 
-    public void removeStudentFromClass(SchoolClass sc, int studentId) {
-        classDAO.removeStudent(sc.getId(), studentId);
+    public void removeStudentFromClass(Session session, SchoolClass sc, int studentId) {
+        authz.requireOwnsClass(session, sc.getId());
+        DatabaseManager.tx(() -> classDAO.removeStudent(sc.getId(), studentId));
     }
 
-    public List<Student> getStudentsInClass(SchoolClass sc) {
+    public List<Student> getStudentsInClass(Session session, SchoolClass sc) {
+        authz.requireOwnsClass(session, sc.getId());
+        SchoolClass fresh = classDAO.findById(sc.getId());
         List<Student> result = new ArrayList<>();
-        for (int sid : sc.getStudentIds()) {
+        if (fresh == null) return result;
+        for (int sid : fresh.getStudentIds()) {
             User u = userDAO.findById(sid);
             if (u instanceof Student s) result.add(s);
         }
         return result;
     }
 
-    // ── Quiz assignment ───────────────────────────────────────────────────
-
-    public void assignQuizToClass(SchoolClass sc, Quiz quiz) {
-        // Update quiz's class_id in DB
-        quizDAO.updateClassId(quiz.getId(), sc.getId());
+    public void assignQuizToClass(Session session, SchoolClass sc, Quiz quiz) {
+        authz.requireOwnsClass(session, sc.getId());
+        authz.requireOwnsQuiz(session, quiz.getId());
+        DatabaseManager.tx(() -> {
+            quizDAO.updateClassId(quiz.getId(), sc.getId());
+            classDAO.assignQuiz(sc.getId(), quiz.getId());
+            audit.append(AuditEventType.QUIZ_EDIT, session,
+                "assign quiz=" + quiz.getId() + ";class=" + sc.getId());
+        });
         quiz.setClassId(sc.getId());
-
-        // Record the assignment in the join table
-        classDAO.assignQuiz(sc.getId(), quiz.getId());
     }
 
-    public void unassignQuizFromClass(SchoolClass sc, Quiz quiz) {
-        quizDAO.updateClassId(quiz.getId(), 0);
+    public void unassignQuizFromClass(Session session, SchoolClass sc, Quiz quiz) {
+        authz.requireOwnsClass(session, sc.getId());
+        authz.requireOwnsQuiz(session, quiz.getId());
+        DatabaseManager.tx(() -> {
+            quizDAO.updateClassId(quiz.getId(), 0);
+            classDAO.unassignQuiz(sc.getId(), quiz.getId());
+            audit.append(AuditEventType.QUIZ_EDIT, session,
+                "unassign quiz=" + quiz.getId() + ";class=" + sc.getId());
+        });
         quiz.setClassId(0);
-        classDAO.unassignQuiz(sc.getId(), quiz.getId());
     }
 
-    public List<Quiz> getQuizzesForClass(SchoolClass sc) {
-        return quizDAO.findStrictByClassId(sc.getId());
+    public List<Quiz> getQuizzesForClass(Session session, SchoolClass sc) {
+        authz.requireOwnsClass(session, sc.getId());
+        return quizDAO.listForClass(sc.getId());
     }
 
-    // ── Student-facing ────────────────────────────────────────────────────
-
-    public List<Quiz> getQuizzesForStudent(Student student) {
-        SchoolClass sc = classDAO.findByStudentId(student.getId());
-        if (sc != null) return getQuizzesForClass(sc);
-        return quizDAO.findUnassigned();   // fallback for unenrolled students
+    /** Enrolled class quizzes only. Unassigned quizzes are not visible. */
+    public List<Quiz> getQuizzesForStudent(Session session) {
+        authz.requireStudent(session);
+        return quizDAO.listForStudent(session.userId());
     }
 
-    public SchoolClass getClassForStudent(Student student) {
-        return classDAO.findByStudentId(student.getId());
+    public SchoolClass getClassForStudent(Session session) {
+        authz.requireStudent(session);
+        return classDAO.findByStudentId(session.userId());
     }
 
-    public List<Quiz> getUnassignedQuizzes() {
-        return quizDAO.findUnassigned();
-    }
-
-    public List<Quiz> getAllQuizzes() {
-        return quizDAO.findAll();
+    public List<Quiz> listOwned(Session session) {
+        authz.requireTeacher(session);
+        return quizDAO.listOwned(session.userId());
     }
 }

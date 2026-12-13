@@ -8,8 +8,11 @@ import java.util.List;
 import javax.swing.*;
 import javax.swing.Timer;
 import javax.swing.text.DefaultEditorKit;
-import main.dao.AttemptDAO;
-import main.model.*;
+import main.security.authz.Session;
+import main.security.exam.ExamPaper;
+import main.security.exam.ExamQuestion;
+import main.security.exam.Receipt;
+import main.service.AttemptService;
 
 /**
  * Quiz attempt screen — full anti-cheat suite.
@@ -44,15 +47,15 @@ public class QuizAttemptFrame extends JFrame {
     private volatile boolean  wipingClipboard = true;
 
     // ── Quiz state ────────────────────────────────────────────────────────
-    private final Quiz                quiz;
-    private final Student             student;
-    private final List<Question>      questions;
+    private final Session             session;
+    private final ExamPaper           paper;
+    private final List<ExamQuestion>  questions;
+    private final AttemptService      attemptService = new AttemptService();
     private int                       currentIndex = 0;
     private final Map<Integer,String> answers = new LinkedHashMap<>();
 
-    // ── Timer ─────────────────────────────────────────────────────────────
-    private static final int TIME_LIMIT_SECONDS = 120;
-    private int              secondsLeft         = TIME_LIMIT_SECONDS;
+    // ── Timer (display only — the service token is what submit is judged by)
+    private int              secondsLeft;
     private Timer            countdownTimer;
 
     // ── UI refs ───────────────────────────────────────────────────────────
@@ -69,12 +72,13 @@ public class QuizAttemptFrame extends JFrame {
     private Timer        overlayDismissTimer;
 
     // ── Constructor ───────────────────────────────────────────────────────
-    public QuizAttemptFrame(Quiz quiz, Student student) {
-        this.quiz      = quiz;
-        this.student   = student;
-        this.questions = quiz.getQuestions();
+    public QuizAttemptFrame(Session session, ExamPaper paper) {
+        this.session   = session;
+        this.paper     = paper;
+        this.questions = paper.getQuestions();
+        this.secondsLeft = paper.getTimeLimitSeconds();
 
-        setTitle("QuizPro — " + quiz.getTitle());
+        setTitle("QuizPro — " + paper.getTitle());
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         setUndecorated(true);
 
@@ -135,7 +139,7 @@ public class QuizAttemptFrame extends JFrame {
         h.setBackground(UITheme.SIDEBAR_BG);
         h.setBorder(BorderFactory.createEmptyBorder(14, 28, 14, 28));
 
-        JLabel title = new JLabel(quiz.getTitle());
+        JLabel title = new JLabel(paper.getTitle());
         title.setFont(UITheme.SUBHEAD_FONT);
         title.setForeground(Color.WHITE);
 
@@ -544,7 +548,11 @@ public class QuizAttemptFrame extends JFrame {
                 // Slam the blackout immediately
                 showBlackout();
 
-                violations++;
+                try {
+                    violations = attemptService.recordViolation(session, paper.getToken());
+                } catch (RuntimeException ex) {
+                    violations = Math.min(MAX_VIOLATIONS, violations + 1);
+                }
                 refreshViolationDots();
 
                 // Try to reclaim focus
@@ -577,7 +585,7 @@ public class QuizAttemptFrame extends JFrame {
 
     private void loadQuestion() {
         questionCard.removeAll();
-        Question q = questions.get(currentIndex);
+        ExamQuestion q = questions.get(currentIndex);
 
         qCounterLabel.setText("Question " + (currentIndex + 1) + " of " + questions.size());
         progressBar.setValue(currentIndex + 1);
@@ -592,7 +600,7 @@ public class QuizAttemptFrame extends JFrame {
         badges.setAlignmentX(Component.LEFT_ALIGNMENT);
         badges.add(UITheme.badge("Q" + (currentIndex + 1), new Color(0xE8EEFF), UITheme.PRIMARY));
         badges.add(UITheme.badge(q.getMarks() + " marks",  new Color(0xE6FFF6), UITheme.SUCCESS));
-        if (q instanceof SubjectiveQuestion) {
+        if (q.isSubjective()) {
             badges.add(UITheme.badge("Teacher Marked", new Color(0xFFF3CD), UITheme.WARNING));
         }
 
@@ -613,8 +621,8 @@ public class QuizAttemptFrame extends JFrame {
         card.add(UITheme.separator());
         card.add(Box.createVerticalStrut(14));
 
-        if (q instanceof MCQQuestion mcq) {
-            buildMcqOptions(card, mcq);
+        if (!q.isSubjective()) {
+            buildMcqOptions(card, q);
         } else {
             buildSubjectiveInput(card);
         }
@@ -626,11 +634,11 @@ public class QuizAttemptFrame extends JFrame {
     }
 
     // ── MCQ radio buttons ─────────────────────────────────────────────────
-    private void buildMcqOptions(JPanel card, MCQQuestion mcq) {
+    private void buildMcqOptions(JPanel card, ExamQuestion question) {
         optionGroup    = new ButtonGroup();
         subjectiveArea = null;
         String[] letters = {"A", "B", "C", "D"};
-        List<String> opts = mcq.getOptions();
+        List<String> opts = question.getOptions();
 
         for (int i = 0; i < opts.size(); i++) {
             final String opt    = opts.get(i);
@@ -778,10 +786,10 @@ public class QuizAttemptFrame extends JFrame {
         }
     }
 
-    private void restoreAnswer(Question q) {
+    private void restoreAnswer(ExamQuestion q) {
         String saved = answers.get(q.getId());
         if (saved == null) return;
-        if (q instanceof MCQQuestion && optionGroup != null) {
+        if (!q.isSubjective() && optionGroup != null) {
             Enumeration<AbstractButton> btns = optionGroup.getElements();
             while (btns.hasMoreElements()) {
                 JRadioButton rb = (JRadioButton) btns.nextElement();
@@ -805,8 +813,8 @@ public class QuizAttemptFrame extends JFrame {
             saveCurrentAnswer();
             List<String> unanswered = new ArrayList<>();
             for (int i = 0; i < questions.size(); i++) {
-                Question q = questions.get(i);
-                if (q instanceof MCQQuestion) {
+                ExamQuestion q = questions.get(i);
+                if (!q.isSubjective()) {
                     String ans = answers.get(q.getId());
                     if (ans == null || ans.trim().isEmpty()) {
                         unanswered.add("Q" + (i + 1));
@@ -834,35 +842,23 @@ public class QuizAttemptFrame extends JFrame {
         hideBlackout();
         saveCurrentAnswer();
 
-        int score = 0, pendingMarks = 0;
-        for (Question q : questions) {
-            String ans = answers.getOrDefault(q.getId(), "");
-            if (q instanceof SubjectiveQuestion) {
-                if (!ans.trim().isEmpty()) pendingMarks += q.getMarks();
-            } else {
-                if (!ans.isEmpty()) score += q.evaluate(ans);
-            }
-        }
-
-        int    total  = questions.stream().mapToInt(Question::getMarks).sum();
-        Result result = new Result(score, total, pendingMarks);
-
         exitFullscreen();
 
+        Receipt receipt;
         try {
-            new AttemptDAO().saveFullAttempt(student, quiz, answers, result, violations);
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(this,
-                "Your attempt was completed but could not be saved to the database.\n\n"
-                + "Please tell your teacher immediately.\n\nError: " + e.getMessage(),
-                "Save Error", JOptionPane.ERROR_MESSAGE);
+            receipt = attemptService.submit(session, paper.getToken(), answers);
+        } catch (RuntimeException ex) {
+            ErrorDialog.show(this, ex);
+            dispose();
+            new StudentDashboardFrame(session);
+            return;
         }
 
-        showResultDialog(result, autoSubmit);
+        showResultDialog(receipt, autoSubmit);
     }
 
-    private void showResultDialog(Result result, boolean autoSubmit) {
-        double pct   = result.getPercentage();
+    private void showResultDialog(Receipt result, boolean autoSubmit) {
+        double pct   = result.percentage();
         String grade = pct >= 90 ? "Excellent! 🏆"
                      : pct >= 70 ? "Good job! 👍"
                      : pct >= 50 ? "Passing ✔"
@@ -870,8 +866,8 @@ public class QuizAttemptFrame extends JFrame {
 
         String pendingNote = result.hasPending()
             ? "<p style='color:#FFB300;font-size:12pt;margin:10px 0 0;'>"
-              + "⏳  " + result.getPendingMarks() + " mark"
-              + (result.getPendingMarks() == 1 ? "" : "s")
+              + "⏳  " + result.pendingMarks + " mark"
+              + (result.pendingMarks == 1 ? "" : "s")
               + " pending — your teacher will mark your written answers.</p>"
             : "";
 
@@ -885,18 +881,22 @@ public class QuizAttemptFrame extends JFrame {
             + "<h2 style='margin:0;'>Quiz Complete!</h2>"
             + "<p style='color:gray;margin:4px 0 14px;'>Here is how you did:</p>"
             + "<h1 style='font-size:36pt;margin:4px 0;color:#3D6FFF;'>"
-            + result.getScore() + " / " + result.getTotalMarks() + "</h1>"
+            + result.score + " / " + result.totalMarks + "</h1>"
             + "<p style='font-size:14pt;margin:4px 0;'>"
             + String.format("%.1f", pct) + "% (MCQ only)</p>"
             + "<p style='font-size:13pt;margin:8px 0 0;'>" + grade + "</p>"
             + pendingNote + cheatNote
+            + "<p style='font-size:11pt;margin:12px 0 0;color:#333;'>"
+            + "Receipt #" + result.attemptId
+            + "<br>Signature " + result.signatureFingerprint
+            + "<br>Chain " + result.chainFingerprint + "</p>"
             + "</div></html>";
 
         JOptionPane.showMessageDialog(this, msg, "Your Result",
             autoSubmit ? JOptionPane.WARNING_MESSAGE : JOptionPane.INFORMATION_MESSAGE);
 
         dispose();
-        new StudentDashboardFrame(student);
+        new StudentDashboardFrame(session);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -914,7 +914,7 @@ public class QuizAttemptFrame extends JFrame {
                 new Timer(1500, ev -> {
                     ((Timer) ev.getSource()).stop();
                     saveCurrentAnswer();
-                    submitQuiz(false);
+                    submitQuiz(true);
                 }) {{ setRepeats(false); }}.start();
             }
         });

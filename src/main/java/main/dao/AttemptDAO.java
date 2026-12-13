@@ -1,254 +1,236 @@
 package main.dao;
 
 import main.db.DatabaseManager;
-import main.model.*;
-import java.sql.*;
-import java.util.*;
+import main.exceptions.DatabaseException;
+import main.exceptions.InvalidInputException;
+import main.model.AttemptRecord;
+import main.model.Result;
+import main.utils.SecurityUtil;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public class AttemptDAO {
 
-    // ── Write ──────────────────────────────────────────────────────────────
+    public static final class GradedAnswer {
+        public final int questionId;
+        public final String text;
+        public final int manualScore;
 
-    public void saveFullAttempt(Student student, Quiz quiz,
-                                Map<Integer, String> answers,
-                                Result result, int violations) {
-        DatabaseManager.beginTransaction();
-        try {
-            // 1. Insert attempt header row
-            String sql =
-                "INSERT INTO attempts " +
-                "(student_id, quiz_id, score, total_marks, pending_marks, violations, attempted_at) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?)";
-
-            int attemptId;
-            try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
-                ps.setInt(1,  student.getId());
-                ps.setInt(2,  quiz.getId());
-                ps.setInt(3,  result.getScore());
-                ps.setInt(4,  result.getTotalMarks());
-                ps.setInt(5,  result.getPendingMarks());
-                ps.setInt(6,  violations);
-                ps.setLong(7, System.currentTimeMillis());
-                ps.executeUpdate();
-                attemptId = DatabaseManager.lastInsertId();
-            }
-
-            // 2. Insert each answer
-            // MCQ  -> store auto-score in manual_score
-            // Subj -> store -1 (pending teacher grading)
-            String ansSql =
-                "INSERT INTO attempt_answers (attempt_id, question_id, answer_text, manual_score) " +
-                "VALUES (?, ?, ?, ?)";
-
-            try (PreparedStatement ps = DatabaseManager.get().prepareStatement(ansSql)) {
-                for (Question q : quiz.getQuestions()) {
-                    String answerText = answers.getOrDefault(q.getId(), "");
-                    int scored;
-                    if (q instanceof SubjectiveQuestion) {
-                        scored = -1;
-                    } else {
-                        scored = q.evaluate(answerText);
-                    }
-                    ps.setInt(1, attemptId);
-                    ps.setInt(2, q.getId());
-                    ps.setString(3, answerText);
-                    ps.setInt(4, scored);
-                    ps.addBatch();
-                }
-                ps.executeBatch();
-            }
-
-            DatabaseManager.commit();
-        } catch (Exception e) {
-            DatabaseManager.rollback();
-            throw new RuntimeException("AttemptDAO.saveFullAttempt: " + e.getMessage(), e);
+        public GradedAnswer(int questionId, String text, int manualScore) {
+            this.questionId = questionId;
+            this.text = text == null ? "" : text;
+            this.manualScore = manualScore;
         }
     }
 
-    /**
-     * Teacher awards marks for one subjective answer.
-     * Updates the answer row AND the attempt running score + pending_marks.
-     */
-    public void awardSubjectiveMarks(int attemptId, int questionId, int marksAwarded) {
-        DatabaseManager.beginTransaction();
-        try {
-            // 1. Update the answer row
-            String updAns =
-                "UPDATE attempt_answers SET manual_score = ? " +
-                "WHERE attempt_id = ? AND question_id = ?";
-            try (PreparedStatement ps = DatabaseManager.get().prepareStatement(updAns)) {
-                ps.setInt(1, marksAwarded);
-                ps.setInt(2, attemptId);
-                ps.setInt(3, questionId);
-                ps.executeUpdate();
-            }
+    public static final class Header {
+        public final int id;
+        public final int studentId;
+        public final int quizId;
+        public final int score;
+        public final int total;
+        public final int pending;
+        public final int violations;
+        public final long attemptedAt;
+        public final byte[] signature;
+        public final String signerType;
+        public final int signerId;
+        public final long auditSeq;
+        public final byte[] chainHmac;
 
-            // 2. Get the max marks for this question
-            int maxMarks = 0;
-            String qSql = "SELECT marks FROM questions WHERE id = ?";
-            try (PreparedStatement ps = DatabaseManager.get().prepareStatement(qSql)) {
-                ps.setInt(1, questionId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) maxMarks = rs.getInt("marks");
-                }
-            }
-
-            // 3. Update attempt totals
-            String updAttempt =
-                "UPDATE attempts " +
-                "SET score = score + ?, " +
-                "    pending_marks = MAX(0, pending_marks - ?) " +
-                "WHERE id = ?";
-            try (PreparedStatement ps = DatabaseManager.get().prepareStatement(updAttempt)) {
-                ps.setInt(1, marksAwarded);
-                ps.setInt(2, maxMarks);
-                ps.setInt(3, attemptId);
-                ps.executeUpdate();
-            }
-
-            DatabaseManager.commit();
-        } catch (Exception e) {
-            DatabaseManager.rollback();
-            throw new RuntimeException("AttemptDAO.awardSubjectiveMarks: " + e.getMessage(), e);
+        Header(int id, int studentId, int quizId, int score, int total, int pending, int violations,
+               long attemptedAt, byte[] signature, String signerType, int signerId, long auditSeq, byte[] chainHmac) {
+            this.id = id;
+            this.studentId = studentId;
+            this.quizId = quizId;
+            this.score = score;
+            this.total = total;
+            this.pending = pending;
+            this.violations = violations;
+            this.attemptedAt = attemptedAt;
+            this.signature = signature;
+            this.signerType = signerType == null ? "" : signerType;
+            this.signerId = signerId;
+            this.auditSeq = auditSeq;
+            this.chainHmac = chainHmac;
         }
     }
 
-    /** Legacy console save — no answer map available. */
-    public void saveAttempt(int studentId, int quizId, Result result) {
-        String sql =
-            "INSERT INTO attempts " +
-            "(student_id, quiz_id, score, total_marks, pending_marks, violations, attempted_at) " +
-            "VALUES (?, ?, ?, ?, ?, 0, ?)";
-        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
-            ps.setInt(1,  studentId);
-            ps.setInt(2,  quizId);
-            ps.setInt(3,  result.getScore());
-            ps.setInt(4,  result.getTotalMarks());
-            ps.setInt(5,  result.getPendingMarks());
-            ps.setLong(6, System.currentTimeMillis());
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new RuntimeException("AttemptDAO.saveAttempt: " + e.getMessage(), e);
-        }
-    }
-
-    // ── Read ───────────────────────────────────────────────────────────────
-
-    /** All attempts for a list of student IDs (teacher roster). */
-    public List<AttemptRecord> findByStudentIds(List<Integer> studentIds) {
-        if (studentIds == null || studentIds.isEmpty()) return Collections.emptyList();
-
-        StringBuilder ph = new StringBuilder();
-        for (int i = 0; i < studentIds.size(); i++) {
-            if (i > 0) ph.append(",");
-            ph.append("?");
-        }
-        String sql =
-            "SELECT * FROM attempts WHERE student_id IN (" + ph + ") " +
-            "ORDER BY attempted_at DESC";
-
-        List<AttemptRecord> list = new ArrayList<>();
-        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
-            for (int i = 0; i < studentIds.size(); i++) ps.setInt(i + 1, studentIds.get(i));
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) list.add(mapAttempt(rs));
-            }
-        } catch (SQLException e) {
-            throw new RuntimeException("AttemptDAO.findByStudentIds: " + e.getMessage(), e);
-        }
-        return list;
-    }
-
-    /**
-     * Returns only attempts that still have at least one subjective answer
-     * with manual_score = -1 (not yet graded).
-     */
-    public List<AttemptRecord> findPendingSubjective(List<Integer> studentIds) {
-        if (studentIds == null || studentIds.isEmpty()) return Collections.emptyList();
-
-        StringBuilder ph = new StringBuilder();
-        for (int i = 0; i < studentIds.size(); i++) {
-            if (i > 0) ph.append(",");
-            ph.append("?");
-        }
-
-        String sql =
-            "SELECT DISTINCT a.* FROM attempts a " +
-            "JOIN attempt_answers aa ON aa.attempt_id = a.id " +
-            "JOIN questions q ON q.id = aa.question_id " +
-            "WHERE a.student_id IN (" + ph + ") " +
-            "  AND aa.manual_score = -1 " +
-            "  AND q.type = 'SUBJECTIVE' " +
-            "ORDER BY a.attempted_at DESC";
-
-        List<AttemptRecord> list = new ArrayList<>();
-        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
-            for (int i = 0; i < studentIds.size(); i++) ps.setInt(i + 1, studentIds.get(i));
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) list.add(mapAttempt(rs));
-            }
-        } catch (SQLException e) {
-            throw new RuntimeException("AttemptDAO.findPendingSubjective: " + e.getMessage(), e);
-        }
-        return list;
-    }
-
-    /** How many subjective answers in this attempt are still ungraded. */
-    public int countPending(int attemptId) {
-        String sql =
-            "SELECT COUNT(*) FROM attempt_answers aa " +
-            "JOIN questions q ON q.id = aa.question_id " +
-            "WHERE aa.attempt_id = ? " +
-            "  AND aa.manual_score = -1 " +
-            "  AND q.type = 'SUBJECTIVE'";
-        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
-            ps.setInt(1, attemptId);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? rs.getInt(1) : 0;
-            }
-        } catch (SQLException e) {
-            throw new RuntimeException("AttemptDAO.countPending: " + e.getMessage(), e);
-        }
-    }
-
-    /**
-     * Per-question awarded marks for one attempt.
-     * MCQ: auto-score stored at submit time.
-     * Subjective: -1 = not yet graded, >= 0 = teacher's awarded marks.
-     */
-    public Map<Integer, Integer> loadAwardedMarks(int attemptId) {
-        Map<Integer, Integer> map = new LinkedHashMap<>();
-        String sql = "SELECT question_id, manual_score FROM attempt_answers WHERE attempt_id = ?";
-        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
-            ps.setInt(1, attemptId);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next())
-                    map.put(rs.getInt("question_id"), rs.getInt("manual_score"));
-            }
-        } catch (SQLException e) {
-            throw new RuntimeException("AttemptDAO.loadAwardedMarks: " + e.getMessage(), e);
-        }
-        return map;
-    }
-
-    public List<AttemptRecord> findByStudentId(int studentId) {
-        String sql = "SELECT * FROM attempts WHERE student_id = ? ORDER BY attempted_at DESC";
-        List<AttemptRecord> list = new ArrayList<>();
+    public int insert(int studentId, int quizId, int score, int total, int pending, int violations, long when) {
+        String sql = "INSERT INTO attempts "
+            + "(student_id, quiz_id, score, total_marks, pending_marks, violations, attempted_at) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
             ps.setInt(1, studentId);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) list.add(mapAttempt(rs));
+            ps.setInt(2, quizId);
+            ps.setInt(3, score);
+            ps.setInt(4, total);
+            ps.setInt(5, pending);
+            ps.setInt(6, violations);
+            ps.setLong(7, when);
+            ps.executeUpdate();
+            return DatabaseManager.lastInsertId();
+        } catch (SQLException e) {
+            throw DatabaseException.safe("save attempt", e);
+        }
+    }
+
+    public void insertAnswers(int attemptId, List<GradedAnswer> answers) {
+        String sql = "INSERT INTO attempt_answers (attempt_id, question_id, answer_text, manual_score) VALUES (?, ?, ?, ?)";
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
+            for (GradedAnswer a : answers) {
+                ps.setInt(1, attemptId);
+                ps.setInt(2, a.questionId);
+                ps.setString(3, a.text);
+                ps.setInt(4, a.manualScore);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        } catch (SQLException e) {
+            throw DatabaseException.safe("save answers", e);
+        }
+    }
+
+    public void saveSignature(int attemptId, byte[] signature, String signerType, int signerId,
+                              long auditSeq, byte[] chainHmac) {
+        String sql = "UPDATE attempts SET signature = ?, signer_type = ?, signer_id = ?, audit_seq = ?, chain_hmac = ? "
+            + "WHERE id = ?";
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
+            ps.setBytes(1, signature);
+            ps.setString(2, signerType);
+            ps.setInt(3, signerId);
+            ps.setLong(4, auditSeq);
+            ps.setBytes(5, chainHmac);
+            ps.setInt(6, attemptId);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw DatabaseException.safe("save signature", e);
+        }
+    }
+
+    /**
+     * Sets the mark for a still-pending subjective answer, then recomputes
+     * the attempt score from the answer rows. Calling it twice does not add.
+     */
+    public void awardPending(int attemptId, int questionId, int marks) {
+        int max = questionMax(questionId);
+        if (marks < 0 || marks > max) {
+            throw new InvalidInputException("Marks must be between 0 and " + max + ".");
+        }
+        String upd = "UPDATE attempt_answers SET manual_score = ? "
+            + "WHERE attempt_id = ? AND question_id = ? AND manual_score = -1";
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(upd)) {
+            ps.setInt(1, marks);
+            ps.setInt(2, attemptId);
+            ps.setInt(3, questionId);
+            int n = ps.executeUpdate();
+            if (n != 1) {
+                throw new InvalidInputException("That answer is not waiting for a mark.");
             }
         } catch (SQLException e) {
-            throw new RuntimeException("AttemptDAO.findByStudentId: " + e.getMessage(), e);
+            throw DatabaseException.safe("save marks", e);
+        }
+        recompute(attemptId);
+    }
+
+    public void recompute(int attemptId) {
+        String sql = "SELECT "
+            + "COALESCE(SUM(CASE WHEN aa.manual_score >= 0 THEN aa.manual_score ELSE 0 END), 0), "
+            + "COALESCE(SUM(CASE WHEN aa.manual_score < 0 THEN q.marks ELSE 0 END), 0) "
+            + "FROM attempt_answers aa JOIN questions q ON q.id = aa.question_id "
+            + "WHERE aa.attempt_id = ?";
+        int score;
+        int pending;
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
+            ps.setInt(1, attemptId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                score = rs.getInt(1);
+                pending = rs.getInt(2);
+            }
+        } catch (SQLException e) {
+            throw DatabaseException.safe("recompute score", e);
+        }
+        String upd = "UPDATE attempts SET score = ?, pending_marks = ? WHERE id = ?";
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(upd)) {
+            ps.setInt(1, score);
+            ps.setInt(2, pending);
+            ps.setInt(3, attemptId);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw DatabaseException.safe("recompute score", e);
+        }
+    }
+
+    private int questionMax(int questionId) {
+        String sql = "SELECT marks FROM questions WHERE id = ?";
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
+            ps.setInt(1, questionId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) throw new InvalidInputException("That question does not exist.");
+                return rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            throw DatabaseException.safe("read question marks", e);
+        }
+    }
+
+    public Header header(int attemptId) {
+        String sql = "SELECT * FROM attempts WHERE id = ?";
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
+            ps.setInt(1, attemptId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return null;
+                return mapHeader(rs);
+            }
+        } catch (SQLException e) {
+            throw DatabaseException.safe("read attempt", e);
+        }
+    }
+
+    public List<GradedAnswer> answers(int attemptId) {
+        List<GradedAnswer> list = new ArrayList<>();
+        String sql = "SELECT question_id, answer_text, manual_score FROM attempt_answers "
+            + "WHERE attempt_id = ? ORDER BY question_id";
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
+            ps.setInt(1, attemptId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(new GradedAnswer(rs.getInt(1), rs.getString(2), rs.getInt(3)));
+                }
+            }
+        } catch (SQLException e) {
+            throw DatabaseException.safe("read answers", e);
         }
         return list;
     }
 
-    /**
-     * Returns true if the student has already submitted an attempt for this quiz.
-     * Used to block re-attempts on the student dashboard.
-     */
+    public List<Integer> systemSignedFinal(int teacherId) {
+        String sql = "SELECT a.id FROM attempts a "
+            + "JOIN quizzes q ON q.id = a.quiz_id "
+            + "LEFT JOIN classes c ON c.id = q.class_id "
+            + "WHERE a.signer_type = 'SYSTEM' AND a.pending_marks = 0 "
+            + "AND (q.owner_id = ? OR c.teacher_id = ?)";
+        List<Integer> ids = new ArrayList<>();
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
+            ps.setInt(1, teacherId);
+            ps.setInt(2, teacherId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) ids.add(rs.getInt(1));
+            }
+        } catch (SQLException e) {
+            throw DatabaseException.safe("list countersign candidates", e);
+        }
+        return ids;
+    }
+
     public boolean hasAttempted(int studentId, int quizId) {
         String sql = "SELECT 1 FROM attempts WHERE student_id = ? AND quiz_id = ? LIMIT 1";
         try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
@@ -258,16 +240,12 @@ public class AttemptDAO {
                 return rs.next();
             }
         } catch (SQLException e) {
-            throw new RuntimeException("AttemptDAO.hasAttempted: " + e.getMessage(), e);
+            throw DatabaseException.safe("check attempt", e);
         }
     }
 
-    /**
-     * Returns a Set of quiz IDs this student has already attempted.
-     * More efficient than calling hasAttempted() per quiz in a loop.
-     */
-    public java.util.Set<Integer> attemptedQuizIds(int studentId) {
-        java.util.Set<Integer> ids = new java.util.HashSet<>();
+    public Set<Integer> attemptedQuizIds(int studentId) {
+        Set<Integer> ids = new java.util.HashSet<>();
         String sql = "SELECT DISTINCT quiz_id FROM attempts WHERE student_id = ?";
         try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
             ps.setInt(1, studentId);
@@ -275,58 +253,127 @@ public class AttemptDAO {
                 while (rs.next()) ids.add(rs.getInt("quiz_id"));
             }
         } catch (SQLException e) {
-            throw new RuntimeException("AttemptDAO.attemptedQuizIds: " + e.getMessage(), e);
+            throw DatabaseException.safe("list attempts", e);
         }
         return ids;
     }
 
-    public List<AttemptRecord> findAll() {
-        List<AttemptRecord> list = new ArrayList<>();
-        String sql = "SELECT * FROM attempts ORDER BY attempted_at DESC";
-        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) list.add(mapAttempt(rs));
+    public List<AttemptRecord> findByStudentId(int studentId) {
+        return queryAttempts("SELECT * FROM attempts WHERE student_id = ? ORDER BY attempted_at DESC", studentId);
+    }
+
+    public List<AttemptRecord> findByStudentIds(List<Integer> studentIds) {
+        if (studentIds == null || studentIds.isEmpty()) return Collections.emptyList();
+        StringBuilder ph = new StringBuilder();
+        for (int i = 0; i < studentIds.size(); i++) {
+            if (i > 0) ph.append(',');
+            ph.append('?');
+        }
+        String sql = "SELECT * FROM attempts WHERE student_id IN (" + ph + ") ORDER BY attempted_at DESC";
+        return queryAttempts(sql, studentIds.toArray());
+    }
+
+    public List<AttemptRecord> findPendingSubjective(List<Integer> studentIds) {
+        if (studentIds == null || studentIds.isEmpty()) return Collections.emptyList();
+        StringBuilder ph = new StringBuilder();
+        for (int i = 0; i < studentIds.size(); i++) {
+            if (i > 0) ph.append(',');
+            ph.append('?');
+        }
+        String sql = "SELECT DISTINCT a.* FROM attempts a "
+            + "JOIN attempt_answers aa ON aa.attempt_id = a.id "
+            + "JOIN questions q ON q.id = aa.question_id "
+            + "WHERE a.student_id IN (" + ph + ") AND aa.manual_score = -1 AND q.type = 'SUBJECTIVE' "
+            + "ORDER BY a.attempted_at DESC";
+        return queryAttempts(sql, studentIds.toArray());
+    }
+
+    public Map<Integer, Integer> loadAwardedMarks(int attemptId) {
+        Map<Integer, Integer> map = new LinkedHashMap<>();
+        for (GradedAnswer a : answers(attemptId)) map.put(a.questionId, a.manualScore);
+        return map;
+    }
+
+    public int countPending(int attemptId) {
+        String sql = "SELECT COUNT(*) FROM attempt_answers aa "
+            + "JOIN questions q ON q.id = aa.question_id "
+            + "WHERE aa.attempt_id = ? AND aa.manual_score = -1 AND q.type = 'SUBJECTIVE'";
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
+            ps.setInt(1, attemptId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
         } catch (SQLException e) {
-            throw new RuntimeException("AttemptDAO.findAll: " + e.getMessage(), e);
+            throw DatabaseException.safe("count pending", e);
+        }
+    }
+
+    private List<AttemptRecord> queryAttempts(String sql, Object... args) {
+        List<AttemptRecord> list = new ArrayList<>();
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) {
+                if (args[i] instanceof Integer n) ps.setInt(i + 1, n);
+                else ps.setObject(i + 1, args[i]);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) list.add(mapAttempt(rs));
+            }
+        } catch (SQLException e) {
+            throw DatabaseException.safe("list attempts", e);
         }
         return list;
     }
 
-    // ── Mappers ────────────────────────────────────────────────────────────
-
-    private AttemptRecord mapAttempt(ResultSet rs) throws SQLException {
-        int  id         = rs.getInt("id");
-        int  studentId  = rs.getInt("student_id");
-        int  quizId     = rs.getInt("quiz_id");
-        int  score      = rs.getInt("score");
-        int  total      = rs.getInt("total_marks");
-        int  pending    = rs.getInt("pending_marks");
-        int  violations = rs.getInt("violations");
-        long timestamp  = rs.getLong("attempted_at");
-
-        User u    = new UserDAO().findById(studentId);
-        Quiz quiz = new QuizDAO().findById(quizId);
-
-        String studentName = (u    != null) ? u.getUsername() : "Student #" + studentId;
-        String quizTitle   = (quiz != null) ? quiz.getTitle() : "Quiz #"   + quizId;
-
-        Map<Integer, String> answers = loadAnswers(id);
-
-        return new AttemptRecord(id, studentId, studentName,
-            quizId, quizTitle, answers,
-            new Result(score, total, pending), violations, timestamp);
+    private Header mapHeader(ResultSet rs) throws SQLException {
+        return new Header(
+            rs.getInt("id"),
+            rs.getInt("student_id"),
+            rs.getInt("quiz_id"),
+            rs.getInt("score"),
+            rs.getInt("total_marks"),
+            rs.getInt("pending_marks"),
+            rs.getInt("violations"),
+            rs.getLong("attempted_at"),
+            rs.getBytes("signature"),
+            rs.getString("signer_type"),
+            rs.getInt("signer_id"),
+            rs.getLong("audit_seq"),
+            rs.getBytes("chain_hmac"));
     }
 
-    private Map<Integer, String> loadAnswers(int attemptId) throws SQLException {
-        Map<Integer, String> map = new LinkedHashMap<>();
-        String sql = "SELECT question_id, answer_text FROM attempt_answers WHERE attempt_id = ?";
-        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(sql)) {
-            ps.setInt(1, attemptId);
+    private AttemptRecord mapAttempt(ResultSet rs) throws SQLException {
+        Header h = mapHeader(rs);
+        String studentName = lookupName(h.studentId);
+        String quizTitle = lookupTitle(h.quizId);
+        Map<Integer, String> answers = new LinkedHashMap<>();
+        for (GradedAnswer a : answers(h.id)) answers.put(a.questionId, a.text);
+        AttemptRecord record = new AttemptRecord(
+            h.id, h.studentId, studentName, h.quizId, quizTitle, answers,
+            new Result(h.score, h.total, h.pending), h.violations, h.attemptedAt);
+        record.setIntegrity(
+            h.signature == null ? "UNSIGNED" : "UNCHECKED",
+            h.signerType,
+            SecurityUtil.fingerprint(h.signature));
+        return record;
+    }
+
+    private String lookupName(int userId) throws SQLException {
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(
+                "SELECT username FROM users WHERE id = ?")) {
+            ps.setInt(1, userId);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next())
-                    map.put(rs.getInt("question_id"), rs.getString("answer_text"));
+                return rs.next() ? rs.getString(1) : "Student #" + userId;
             }
         }
-        return map;
+    }
+
+    private String lookupTitle(int quizId) throws SQLException {
+        try (PreparedStatement ps = DatabaseManager.get().prepareStatement(
+                "SELECT title FROM quizzes WHERE id = ?")) {
+            ps.setInt(1, quizId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : "Quiz #" + quizId;
+            }
+        }
     }
 }

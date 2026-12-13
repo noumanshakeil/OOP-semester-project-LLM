@@ -1,34 +1,30 @@
 package main.dao;
 
 import main.db.DatabaseManager;
-import java.sql.*;
+import main.exceptions.DatabaseException;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 
 /**
- * Controls whether a student may attempt a given quiz.
- *
- * Rules (evaluated in order):
- *  1. Quiz does not exist              → deny
- *  2. Quiz has class_id = 0 (open)    → allow
- *  3. Student enrolled in quiz's class → allow
- *  4. Otherwise                        → deny
+ * A student may attempt a quiz only when it is assigned to a class
+ * ({@code class_id != 0}) and the student is enrolled in that class.
+ * An unassigned quiz is not public.
  */
 public class AccessDAO {
 
     public boolean hasAccess(int quizId, int studentId) {
-        // Step 1 + 2: check quiz existence and class_id
         String quizSql = "SELECT class_id FROM quizzes WHERE id = ?";
         try (PreparedStatement ps = DatabaseManager.get().prepareStatement(quizSql)) {
             ps.setInt(1, quizId);
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) return false;         // quiz not found
+                if (!rs.next()) return false;
                 int classId = rs.getInt("class_id");
-                if (classId == 0) return true;        // unrestricted quiz
-
-                // Step 3: check enrolment
+                if (classId == 0) return false;
                 return isEnrolled(studentId, classId);
             }
         } catch (SQLException e) {
-            throw new RuntimeException("AccessDAO.hasAccess: " + e.getMessage(), e);
+            throw DatabaseException.safe("check access", e);
         }
     }
 

@@ -6,22 +6,26 @@ import java.awt.event.MouseEvent;
 import java.util.List;
 import java.util.Map;
 import javax.swing.*;
-import main.dao.AttemptDAO;
 import main.model.*;
+import main.security.audit.IntegrityStatus;
+import main.security.authz.Session;
+import main.service.AttemptService;
 import main.service.ClassService;
 import main.service.QuizService;
 
 public class TeacherDashboardFrame extends JFrame {
 
+    private final Session      session;
     private final Teacher      teacher;
     private final ClassService classService = new ClassService();
     private final QuizService  quizService  = new QuizService();
-    private final AttemptDAO   attemptDAO   = new AttemptDAO();
+    private final AttemptService attemptService = new AttemptService();
 
     private JPanel contentArea;
 
-    public TeacherDashboardFrame(Teacher teacher) {
-        this.teacher = teacher;
+    public TeacherDashboardFrame(Session session) {
+        this.session = session;
+        this.teacher = session.asTeacher();
 
         setTitle("QuizPro — Teacher");
         setSize(980, 680);
@@ -46,6 +50,11 @@ public class TeacherDashboardFrame extends JFrame {
 
         showMyQuizzes();
         setVisible(true);
+        if (!IntegrityStatus.last().ok) {
+            javax.swing.SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this,
+                "The audit log failed verification at startup.\nOpen Integrity Center to see the first bad row.",
+                "Integrity", JOptionPane.WARNING_MESSAGE));
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -91,8 +100,16 @@ public class TeacherDashboardFrame extends JFrame {
         sb.add(navItem("✏️  Mark Answers",       this::showMarkAnswers));
         sb.add(Box.createVerticalStrut(4));
         sb.add(navItem("➕  Create New Quiz",   this::showCreateQuiz));
+        sb.add(Box.createVerticalStrut(4));
+        sb.add(navItem("🛡  Integrity Center",  this::showIntegrity));
+        sb.add(Box.createVerticalStrut(4));
+        sb.add(navItem("🔑  Password",          () -> PasswordDialog.show(this, session)));
         sb.add(Box.createVerticalGlue());
-        sb.add(navItem("🚪  Logout", () -> { dispose(); new LoginFrame(); }));
+        sb.add(navItem("🚪  Logout", () -> {
+            session.clearSecrets();
+            dispose();
+            new LoginFrame();
+        }));
         return sb;
     }
 
@@ -150,7 +167,7 @@ public class TeacherDashboardFrame extends JFrame {
         panel.add(sectionHeader("My Quizzes", "Create Quiz", this::showCreateQuiz),
                   BorderLayout.NORTH);
 
-        List<Quiz> quizzes = quizService.getAllQuizzes();
+        List<Quiz> quizzes = quizService.listOwned(session);
         if (quizzes.isEmpty()) {
             panel.add(emptyState("No quizzes yet — create your first one!"),
                       BorderLayout.CENTER);
@@ -161,8 +178,12 @@ public class TeacherDashboardFrame extends JFrame {
                 Quiz q = quizzes.get(i);
                 String className = "—";
                 if (q.getClassId() != 0) {
-                    SchoolClass sc = classService.findById(q.getClassId());
-                    if (sc != null) className = sc.getName();
+                    try {
+                        SchoolClass sc = classService.findOwned(session, q.getClassId());
+                        if (sc != null) className = sc.getName();
+                    } catch (RuntimeException ignored) {
+                        className = "—";
+                    }
                 }
                 data[i] = new Object[]{i+1, q.getTitle(), className,
                                        q.getQuestions().size() + " Qs"};
@@ -183,7 +204,7 @@ public class TeacherDashboardFrame extends JFrame {
         panel.add(sectionHeader("My Classes", "Create Class", this::createClassDialog),
                   BorderLayout.NORTH);
 
-        List<SchoolClass> classes = classService.getClassesForTeacher(teacher);
+        List<SchoolClass> classes = classService.getClassesForTeacher(session);
         if (classes.isEmpty()) {
             panel.add(emptyState("No classes yet — create one to get started!"),
                       BorderLayout.CENTER);
@@ -274,19 +295,18 @@ public class TeacherDashboardFrame extends JFrame {
                 JOptionPane.PLAIN_MESSAGE);
             if (uname == null || uname.isBlank()) return;
             try {
-                classService.enrollStudentByUsername(sc, uname.trim());
+                classService.enrollStudentByUsername(session, sc, uname.trim());
                 JOptionPane.showMessageDialog(this,
                     "✅  " + uname + " enrolled in " + sc.getName());
                 refresh.run();
             } catch (RuntimeException ex) {
-                JOptionPane.showMessageDialog(this, "⚠  " + ex.getMessage(),
-                    "Error", JOptionPane.WARNING_MESSAGE);
+                ErrorDialog.show(this, ex);
             }
         });
         toolbar.add(addBtn);
         p.add(toolbar, BorderLayout.NORTH);
 
-        List<Student> students = classService.getStudentsInClass(sc);
+        List<Student> students = classService.getStudentsInClass(session, sc);
         if (students.isEmpty()) {
             p.add(emptyState("No students enrolled yet."), BorderLayout.CENTER);
         } else {
@@ -312,7 +332,7 @@ public class TeacherDashboardFrame extends JFrame {
         JButton assignBtn = UITheme.primaryBtn("+ Assign Quiz");
         assignBtn.setPreferredSize(new Dimension(150, 36));
         assignBtn.addActionListener(e -> {
-            List<Quiz> available = classService.getAllQuizzes().stream()
+            List<Quiz> available = classService.listOwned(session).stream()
                 .filter(q -> !sc.hasQuiz(q.getId())).toList();
             if (available.isEmpty()) {
                 JOptionPane.showMessageDialog(this,
@@ -325,7 +345,7 @@ public class TeacherDashboardFrame extends JFrame {
                 "Assign Quiz", JOptionPane.PLAIN_MESSAGE,
                 null, available.toArray(), available.get(0));
             if (chosen == null) return;
-            classService.assignQuizToClass(sc, chosen);
+            classService.assignQuizToClass(session, sc, chosen);
             JOptionPane.showMessageDialog(this,
                 "✅  \"" + chosen.getTitle() + "\" assigned to " + sc.getName());
             refresh.run();
@@ -333,7 +353,7 @@ public class TeacherDashboardFrame extends JFrame {
         toolbar.add(assignBtn);
         p.add(toolbar, BorderLayout.NORTH);
 
-        List<Quiz> assigned = classService.getQuizzesForClass(sc);
+        List<Quiz> assigned = classService.getQuizzesForClass(session, sc);
         if (assigned.isEmpty()) {
             p.add(emptyState("No quizzes assigned yet."), BorderLayout.CENTER);
         } else {
@@ -357,7 +377,12 @@ public class TeacherDashboardFrame extends JFrame {
             "Enter class name (e.g. \"Grade 10 — Section A\"):",
             "Create Class", JOptionPane.PLAIN_MESSAGE);
         if (name == null || name.isBlank()) return;
-        classService.createClass(name.trim(), teacher);
+        try {
+            classService.createClass(session, name.trim());
+        } catch (RuntimeException ex) {
+            ErrorDialog.show(this, ex);
+            return;
+        }
         JOptionPane.showMessageDialog(this,
             "✅  Class \"" + name + "\" created!", "Success",
             JOptionPane.INFORMATION_MESSAGE);
@@ -372,8 +397,7 @@ public class TeacherDashboardFrame extends JFrame {
         JPanel panel = padded();
         panel.add(sectionHeader("Student Results", null, null), BorderLayout.NORTH);
 
-        List<Integer> myStudentIds = getMyStudentIds();
-        List<AttemptRecord> records = attemptDAO.findByStudentIds(myStudentIds);
+        List<AttemptRecord> records = attemptService.attemptsForTeacher(session);
 
         if (records.isEmpty()) {
             panel.add(emptyState("No students have attempted any quizzes yet."),
@@ -384,8 +408,8 @@ public class TeacherDashboardFrame extends JFrame {
 
         records.sort((a, b) -> Long.compare(b.getTimestamp(), a.getTimestamp()));
 
-        String[] cols = {"Student", "Quiz", "Score", "%", "Pending", "Violations"};
-        Object[][] data = new Object[records.size()][6];
+        String[] cols = {"Student", "Quiz", "Score", "%", "Pending", "Violations", "Integrity"};
+        Object[][] data = new Object[records.size()][7];
         for (int i = 0; i < records.size(); i++) {
             AttemptRecord r = records.get(i);
             Result res = r.getResult();
@@ -395,12 +419,13 @@ public class TeacherDashboardFrame extends JFrame {
             data[i][3] = String.format("%.1f%%", res.getPercentage());
             data[i][4] = res.hasPending() ? "⏳ " + res.getPendingMarks() + " marks" : "✅ Done";
             data[i][5] = r.getViolations() > 0 ? "⚠ " + r.getViolations() : "—";
+            data[i][6] = r.getSignatureStatus();
         }
 
         JTable table = new JTable(data, cols) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
-        styleTable(table, new int[]{140, 160, 80, 70, 110, 80});
+        styleTable(table, new int[]{120, 140, 80, 70, 110, 80, 90});
         table.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
                 int row = table.rowAtPoint(e.getPoint());
@@ -424,8 +449,7 @@ public class TeacherDashboardFrame extends JFrame {
         JPanel panel = padded();
         panel.add(sectionHeader("Mark Written Answers", null, null), BorderLayout.NORTH);
 
-        List<Integer> myStudentIds = getMyStudentIds();
-        List<AttemptRecord> pending = attemptDAO.findPendingSubjective(myStudentIds);
+        List<AttemptRecord> pending = attemptService.pendingForTeacher(session);
 
         if (pending.isEmpty()) {
             JPanel empty = emptyState("✅  All written answers have been marked!");
@@ -473,7 +497,7 @@ public class TeacherDashboardFrame extends JFrame {
      *                  false = read-only view
      */
     private void openAnswerReview(AttemptRecord record, boolean gradeMode) {
-        Quiz quiz = quizService.findById(record.getQuizId());
+        Quiz quiz = quizService.forTeacher(session, record.getQuizId());
 
         JDialog dialog = new JDialog(this,
             (gradeMode ? "Grade — " : "Answers — ")
@@ -493,7 +517,7 @@ public class TeacherDashboardFrame extends JFrame {
         JLabel title = UITheme.headingLabel(record.getStudentName() + "'s Answers");
 
         // Load real awarded marks from DB
-        Map<Integer, Integer> awardedMarks = attemptDAO.loadAwardedMarks(record.getId());
+        Map<Integer, Integer> awardedMarks = attemptService.awardedMarks(session, record.getId());
 
         JLabel sub = UITheme.mutedLabel(record.getQuizTitle()
             + "  ·  Score: " + record.getResult().getScore()
@@ -650,14 +674,11 @@ public class TeacherDashboardFrame extends JFrame {
                     int questionId   = entry.getKey();
                     int marksAwarded = (int) entry.getValue().getValue();
                     try {
-                        attemptDAO.awardSubjectiveMarks(
-                            record.getId(), questionId, marksAwarded);
+                        attemptService.awardSubjectiveMarks(
+                            session, record.getId(), questionId, marksAwarded);
                         anySaved = true;
-                    } catch (Exception ex) {
-                        JOptionPane.showMessageDialog(dialog,
-                            "Failed to save marks for Q" + questionId
-                            + ":\n" + ex.getMessage(),
-                            "Save Error", JOptionPane.ERROR_MESSAGE);
+                    } catch (RuntimeException ex) {
+                        ErrorDialog.show(dialog, ex);
                     }
                 }
                 if (anySaved) {
@@ -690,7 +711,7 @@ public class TeacherDashboardFrame extends JFrame {
         panel.add(UITheme.headingLabel("Create a New Quiz"), BorderLayout.NORTH);
         JPanel center = new JPanel(new GridBagLayout());
         center.setBackground(UITheme.BG);
-        center.add(new QuizCreatePanel(teacher, classService, quizService,
+        center.add(new QuizCreatePanel(session, teacher, classService, quizService,
                                        this::showMyQuizzes));
         panel.add(center, BorderLayout.CENTER);
         swap(panel);
@@ -701,12 +722,14 @@ public class TeacherDashboardFrame extends JFrame {
     // ─────────────────────────────────────────────────────────────────────
     static class QuizCreatePanel extends JPanel {
 
+        private final Session      session;
         private final Teacher      teacher;
         private final ClassService classService;
         private final QuizService  quizService;
         private final Runnable     onDone;
 
-        QuizCreatePanel(Teacher t, ClassService cs, QuizService qs, Runnable onDone) {
+        QuizCreatePanel(Session session, Teacher t, ClassService cs, QuizService qs, Runnable onDone) {
+            this.session = session;
             this.teacher = t; this.classService = cs;
             this.quizService = qs; this.onDone = onDone;
             setOpaque(false);
@@ -761,11 +784,11 @@ public class TeacherDashboardFrame extends JFrame {
             if (count < 1) return;
 
             // Pick a class
-            List<SchoolClass> myClasses = classService.getClassesForTeacher(teacher);
+            List<SchoolClass> myClasses = classService.getClassesForTeacher(session);
             SchoolClass targetClass = null;
             if (!myClasses.isEmpty()) {
                 Object[] options = new Object[myClasses.size() + 1];
-                options[0] = "— No class (unrestricted) —";
+                options[0] = "— Leave unassigned (students cannot open it) —";
                 for (int i = 0; i < myClasses.size(); i++) options[i+1] = myClasses.get(i);
                 Object chosen = JOptionPane.showInputDialog(parent,
                     "Assign this quiz to a class (optional):",
@@ -775,8 +798,19 @@ public class TeacherDashboardFrame extends JFrame {
                 if (chosen instanceof SchoolClass sc) targetClass = sc;
             }
 
+            String limitStr = JOptionPane.showInputDialog(parent,
+                "Time limit in seconds (30–7200):", "120");
+            if (limitStr == null) return;
+            int limit;
+            try { limit = Integer.parseInt(limitStr.trim()); }
+            catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(parent, "Enter a whole number of seconds.");
+                return;
+            }
+
             Quiz quiz = new Quiz(0, quizTitle.trim(),
                 targetClass != null ? targetClass.getId() : 0);
+            quiz.setTimeLimitSeconds(limit);
 
             for (int i = 0; i < count; i++) {
                 String qText = JOptionPane.showInputDialog(parent,
@@ -808,9 +842,11 @@ public class TeacherDashboardFrame extends JFrame {
                 }
             }
 
-            quizService.createQuiz(quiz);
-            if (targetClass != null) {
-                classService.assignQuizToClass(targetClass, quiz);
+            try {
+                quizService.createQuiz(session, quiz);
+            } catch (RuntimeException ex) {
+                ErrorDialog.show(parent, ex);
+                return;
             }
 
             JOptionPane.showMessageDialog(parent,
@@ -825,11 +861,11 @@ public class TeacherDashboardFrame extends JFrame {
     //  HELPERS
     // ─────────────────────────────────────────────────────────────────────
 
-    /** All student IDs from classes this teacher owns. */
-    private List<Integer> getMyStudentIds() {
-        return classService.getClassesForTeacher(teacher).stream()
-            .flatMap(c -> c.getStudentIds().stream())
-            .distinct().toList();
+    private void showIntegrity() {
+        contentArea.removeAll();
+        contentArea.add(new IntegrityCenterPanel(session), BorderLayout.CENTER);
+        contentArea.revalidate();
+        contentArea.repaint();
     }
 
     private void swap(JPanel panel) {

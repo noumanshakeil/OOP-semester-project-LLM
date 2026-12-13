@@ -28,7 +28,7 @@ public class MCQQuestion extends Question {
 @Override
 public int evaluate(String answer) {
 
-    if (answer == null) return 0;
+    if (answer == null || correctAnswer == null || correctAnswer.isBlank()) return 0;
 
     String user = answer.trim().toLowerCase();
     String correct = correctAnswer.trim().toLowerCase();
@@ -42,7 +42,7 @@ public int evaluate(String answer) {
     try {
         int idx = Integer.parseInt(user) - 1;
 
-        if (idx >= 0 && idx < options.size()) {
+        if (options != null && idx >= 0 && idx < options.size()) {
             String selected = options.get(idx).trim().toLowerCase();
 
             if (selected.equals(correct)) {

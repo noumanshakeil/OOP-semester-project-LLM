@@ -17,6 +17,9 @@ public class AttemptRecord {
     private final Result         result;
     private final int            violations;    // anti-cheat violation count
     private final long           timestamp;     // epoch millis
+    private String               signatureStatus = "UNSIGNED";
+    private String               signerType = "";
+    private String               fingerprint = "";
 
     /** Constructor used when saving a new attempt. */
     public AttemptRecord(int studentId, String studentName,
@@ -60,4 +63,13 @@ public class AttemptRecord {
     public Result               getResult()      { return result; }
     public int                  getViolations()  { return violations; }
     public long                 getTimestamp()   { return timestamp; }
+    public String               getSignatureStatus() { return signatureStatus; }
+    public String               getSignerType()  { return signerType; }
+    public String               getFingerprint() { return fingerprint; }
+
+    public void setIntegrity(String status, String signerType, String fingerprint) {
+        this.signatureStatus = status == null ? "UNSIGNED" : status;
+        this.signerType = signerType == null ? "" : signerType;
+        this.fingerprint = fingerprint == null ? "" : fingerprint;
+    }
 }

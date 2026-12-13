@@ -5,7 +5,11 @@ import java.util.*;
 public class Quiz {
     private int id;
     private String title;
-    private int classId;          // 0 = no restriction (legacy / unassigned)
+    private int classId;          // 0 = not assigned to a class (students cannot open it)
+    private int ownerId;
+    private int timeLimitSeconds = 120;
+    private long opensAt;
+    private long closesAt;
     private List<Question> questions;
 
     /** Legacy constructor — no class restriction. */
@@ -24,10 +28,21 @@ public class Quiz {
     public int    getId()      { return id; }
     public String getTitle()   { return title; }
     public int    getClassId() { return classId; }
+    public int    getOwnerId() { return ownerId; }
+    public int    getTimeLimitSeconds() { return timeLimitSeconds; }
+    public long   getOpensAt() { return opensAt; }
+    public long   getClosesAt() { return closesAt; }
 
     /** Called by QuizDAO after insertion to stamp the generated ID. */
     public void setId(int id)           { this.id = id; }
+    public void setTitle(String title) { this.title = title; }
     public void setClassId(int classId) { this.classId = classId; }
+    public void setOwnerId(int ownerId) { this.ownerId = ownerId; }
+    public void setTimeLimitSeconds(int seconds) { this.timeLimitSeconds = seconds; }
+    public void setWindow(long opensAt, long closesAt) {
+        this.opensAt = opensAt;
+        this.closesAt = closesAt;
+    }
 
     public void addQuestion(Question q) {
         if (q == null) throw new IllegalArgumentException("Question cannot be null");

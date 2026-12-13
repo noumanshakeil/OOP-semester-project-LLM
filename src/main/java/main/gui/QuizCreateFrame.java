@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.swing.*;
 import main.model.*;
+import main.security.authz.Session;
 import main.service.QuizService;
 
 /**
@@ -14,6 +15,7 @@ import main.service.QuizService;
  */
 public class QuizCreateFrame extends JFrame {
 
+    private final Session     session;
     private final Teacher     teacher;
     private final QuizService quizService = new QuizService();
 
@@ -25,8 +27,9 @@ public class QuizCreateFrame extends JFrame {
     private final List<QuestionRow> questionRows = new ArrayList<>();
     private int                questionCount = 0;
 
-    public QuizCreateFrame(Teacher teacher) {
-        this.teacher = teacher;
+    public QuizCreateFrame(Session session) {
+        this.session = session;
+        this.teacher = session.asTeacher();
 
         setTitle("QuizPro — Create Quiz");
         setSize(700, 620);
@@ -160,7 +163,7 @@ public class QuizCreateFrame extends JFrame {
         JButton cancelBtn = UITheme.secondaryBtn("Cancel");
         cancelBtn.addActionListener(e -> {
             dispose();
-            new TeacherDashboardFrame(teacher);
+            new TeacherDashboardFrame(session);
         });
 
         JButton saveBtn = UITheme.primaryBtn("💾  Save Quiz");
@@ -210,6 +213,7 @@ public class QuizCreateFrame extends JFrame {
         }
 
         Quiz quiz = new Quiz(0, title);
+        quiz.setTimeLimitSeconds(120);
 
         for (int i = 0; i < questionRows.size(); i++) {
             QuestionRow row = questionRows.get(i);
@@ -225,14 +229,19 @@ public class QuizCreateFrame extends JFrame {
             }
         }
 
-        quizService.createQuiz(quiz);
+        try {
+            quizService.createQuiz(session, quiz);
+        } catch (RuntimeException ex) {
+            ErrorDialog.show(this, ex);
+            return;
+        }
         JOptionPane.showMessageDialog(this,
             "✅  Quiz \"" + title + "\" saved with " + quiz.getQuestions().size() + " questions!",
             "Quiz Saved",
             JOptionPane.INFORMATION_MESSAGE);
 
         dispose();
-        new TeacherDashboardFrame(teacher);
+        new TeacherDashboardFrame(session);
     }
 
     // ═══════════════════════════════════════════════════════════════════════

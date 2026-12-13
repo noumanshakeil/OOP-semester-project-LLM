@@ -24,6 +24,10 @@ public abstract class Question {
         return marks;
     }
 
+    public void setId(int id) {
+        this.id = id;
+    }
+
     // 🔥 SINGLE SOURCE OF TRUTH
     public abstract int evaluate(String answer);
 }
