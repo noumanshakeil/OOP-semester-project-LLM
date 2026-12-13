@@ -14,15 +14,15 @@ powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1 `
 
 `-BuildRoot` defaults to `<drive of this repo>\dev\qsx-build`. If the checkout itself is on `C:`, the script stops until you pass a root on another drive. The path must not contain spaces.
 
-Everything the build writes goes under that root:
+The script sets `JAVA_HOME` to the JDK you pass in, so Maven and jpackage use that JDK. Most build files go under `-BuildRoot`. Maven still writes the shaded jar into the checkout:
 
 | Path | What |
 |---|---|
 | `m2` | Maven local repository (`-Dmaven.repo.local`) |
 | `tmp` | `TEMP` and `TMP` |
 | `home` | `user.home` / `USERPROFILE` for the Maven and jpackage processes only |
-| `target` | Maven output, including the shaded jar |
-| `jpackage-tmp` | `jpackage --temp` |
+| `jpackage-tmp` | `jpackage --temp`, emptied again before the portable image is built |
+| `<repo>\target` | Maven output, including `quizsecurex.jar`. `-Dproject.build.directory` does not move this, so the script reads the jar from the checkout. |
 | `dist-installer` | `QuizSecureX-Setup-<version>.exe` and the portable zip |
 | `app-image` | The unpacked runtime image that the zip is made from |
 

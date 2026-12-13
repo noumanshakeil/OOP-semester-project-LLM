@@ -99,7 +99,10 @@ foreach ($tool in @($java, $jpackage, $mvn, $candle, $light)) {
     }
 }
 
+$preference = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 $versionText = & $java -version 2>&1 | Out-String
+$ErrorActionPreference = $preference
 if ($versionText -notmatch 'version "(\d+)') {
     throw "Could not read the JDK version from $java"
 }
@@ -122,12 +125,11 @@ if ($appVersion -notmatch '^\d+(\.\d+){0,3}$') {
 $tmp = Join-Path $BuildRoot "tmp"
 $m2 = Join-Path $BuildRoot "m2"
 $fakeHome = Join-Path $BuildRoot "home"
-$target = Join-Path $BuildRoot "target"
 $jtmp = Join-Path $BuildRoot "jpackage-tmp"
 $out = Join-Path $BuildRoot "dist-installer"
 $imageRoot = Join-Path $BuildRoot "app-image"
 $inputDir = Join-Path $BuildRoot "jpackage-input"
-foreach ($dir in @($tmp, $m2, $fakeHome, $target, $jtmp, $out, $imageRoot, $inputDir,
+foreach ($dir in @($tmp, $m2, $fakeHome, $jtmp, $out, $imageRoot, $inputDir,
         (Join-Path $fakeHome "AppData\Roaming"), (Join-Path $fakeHome "AppData\Local"))) {
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
 }
@@ -142,6 +144,7 @@ $saved = @{
     LOCALAPPDATA = $env:LOCALAPPDATA
     HOME = $env:HOME
     PATH = $env:PATH
+    JAVA_HOME = $env:JAVA_HOME
 }
 $env:TEMP = $tmp
 $env:TMP = $tmp
@@ -149,20 +152,21 @@ $env:USERPROFILE = $fakeHome
 $env:APPDATA = Join-Path $fakeHome "AppData\Roaming"
 $env:LOCALAPPDATA = Join-Path $fakeHome "AppData\Local"
 $env:HOME = $fakeHome
+$env:JAVA_HOME = $JavaHome
 $env:PATH = "$WixBin;$JavaHome\bin;$MavenHome\bin;" + $env:PATH
 
 try {
-    Write-Host "Maven package (tests on) -> $target"
+    $repoTarget = Join-Path $RepoRoot "target"
+    Write-Host "Maven package (tests on) -> $repoTarget"
     & $mvn -B clean package `
         "-Dmaven.repo.local=$m2" `
         "-Duser.home=$fakeHome" `
         "-Djava.io.tmpdir=$tmp" `
         "-DargLine=-Djava.io.tmpdir=$tmp" `
-        "-Dproject.build.directory=$target" `
         -f $pom
     if ($LASTEXITCODE -ne 0) { throw "Maven failed with exit code $LASTEXITCODE" }
 
-    $jar = Join-Path $target "quizsecurex.jar"
+    $jar = Join-Path $repoTarget "quizsecurex.jar"
     if (-not (Test-Path -LiteralPath $jar)) { throw "Shaded jar not found at $jar" }
     Copy-Item -LiteralPath $jar -Destination (Join-Path $inputDir "quizsecurex.jar")
     $icon = Join-Path $RepoRoot "packaging\quizsecurex.ico"
@@ -197,6 +201,11 @@ try {
         Move-Item -LiteralPath $produced.FullName -Destination $setup -Force
     }
 
+    if (Test-Path -LiteralPath $jtmp) {
+        Remove-Item -LiteralPath $jtmp -Recurse -Force
+    }
+    New-Item -ItemType Directory -Force -Path $jtmp | Out-Null
+
     Write-Host "jpackage app-image -> $imageRoot"
     & $jpackage @common --type app-image --dest $imageRoot
     if ($LASTEXITCODE -ne 0) { throw "jpackage app-image failed with exit code $LASTEXITCODE" }
@@ -218,4 +227,5 @@ finally {
     $env:LOCALAPPDATA = $saved.LOCALAPPDATA
     $env:HOME = $saved.HOME
     $env:PATH = $saved.PATH
+    $env:JAVA_HOME = $saved.JAVA_HOME
 }
