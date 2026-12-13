@@ -139,3 +139,4 @@ The packages match the three owners so a viva can point at a file.
 - The legacy console `MainApp` is disabled. It used to log in on its own and skip the token.
 - Anti-cheat (fullscreen, focus loss, clipboard) is unchanged and still cannot stop a kernel shortcut. Those events are now audit rows and they cannot push the stored violation count past 3.
 - Keystroke dynamics will false-accept and false-reject. It never replaces the password check.
+- The dark theme, the network behind sign-in, the timer ring, and the chain blocks are presentation. Reduce motion turns the drifting parts off. They do not change what is signed or what the token accepts.

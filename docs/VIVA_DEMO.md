@@ -162,6 +162,23 @@ As the teacher, **Password** in the sidebar. Set a new password that still has a
 
 A person who can debug the JVM, or who copies the whole `.quizsecurex` folder including the keystore, is outside the model. Say that before anyone else does. The write-up is `docs/SECURITY.md`.
 
+## 2.10 The interface
+
+Stay on this branch. The security behaviour above is the same; the windows are the viva’s second impression.
+
+- Sign-in: network background, shield, strength meter under the password, **Reduce motion** if the room prefers a still screen.
+- Five bad passwords: the status line counts down the lock instead of a static error.
+- Start the demo quiz: the header ring is the on-screen timer. The token expiry is still what submit obeys. Fullscreen, blackout, and paste blocking are unchanged.
+- After submit, the receipt is a card: score, attempt id, signature fingerprint, chain fingerprint, and a grid drawn from that fingerprint.
+- Integrity Center: linked blocks. A good chain is green. After you delete or edit a log row, blocks from that sequence on are red. That is the same first-bad-row the tests assert.
+
+Stills, if you want them on a slide: `docs/screenshots/login.png`, `chain-intact.png`, `chain-broken.png`. Regenerate with a display:
+
+```bash
+mvn -q -DskipTests package
+xvfb-run -a java -cp target/quizsecurex.jar main.app.UiShots docs/screenshots
+```
+
 ## 3. Tests to leave on screen
 
 ```bash

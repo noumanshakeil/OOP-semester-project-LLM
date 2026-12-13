@@ -6,6 +6,14 @@ The original application, with plaintext passwords and no access checks, is the 
 
 The design, the threat model, and what we do **not** claim to stop are in [docs/SECURITY.md](docs/SECURITY.md).
 
+The interface is a dark FlatLaf theme (Inter and JetBrains Mono, bundled under `src/main/resources/fonts`). Login draws a slow network behind a shield. The password field has a strength meter. A lock paints a countdown. Integrity Center draws the audit chain as linked blocks that turn red from the first bad row. The receipt is a card with a fingerprint grid, and the exam timer is a ring. **Reduce motion** on the sign-in screen skips the drifting background, the shield pulse, the card tilt, and the chain reveal. Anti-cheat is unchanged: fullscreen, focus loss, blackout, and clipboard/paste blocking still run inside the same window.
+
+![Sign in](docs/screenshots/login.png)
+
+![Intact audit chain](docs/screenshots/chain-intact.png)
+
+![Chain broken from row 2](docs/screenshots/chain-broken.png)
+
 ## Team
 
 | Person | Owns |
