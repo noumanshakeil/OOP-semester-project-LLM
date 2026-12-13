@@ -1,360 +1,118 @@
-# QuizSecureX 🛡️📚
+# QuizSecureX
 
-A full-featured, desktop-based **secure online quiz system** built entirely in **Java Swing**.
-Designed for schools and labs — teachers manage classes and quizzes, students take them under
-a multi-layer anti-cheat system, and results are stored persistently in a local SQLite database.
+A desktop quiz for a university lab, built with Java Swing and SQLite. Teachers run classes and quizzes. Students sit them in a locked full-screen window. This branch adds a real security layer under that UI: bcrypt passwords, envelope encryption, signed results, and an HMAC audit chain.
 
----
+The original application, with plaintext passwords and no access checks, is the git tag **`v0-insecure`**. Use it only for the “before” half of the viva. See [docs/VIVA_DEMO.md](docs/VIVA_DEMO.md).
 
-## Screenshots
+The design, the threat model, and what we do **not** claim to stop are in [docs/SECURITY.md](docs/SECURITY.md).
 
-> Login → Student Dashboard → Quiz Attempt (Fullscreen) → Results  
-> Teacher Dashboard → Class Management → Mark Written Answers
+## Team
 
----
-
-## Features
-
-### 👨‍🎓 Student
-- Sign up and log in as a Student
-- See only the quizzes assigned to your enrolled class
-- Take quizzes in a **locked fullscreen** environment with a live countdown timer
-- Navigate between questions (Previous / Next) with answers preserved
-- Get an instant score for MCQ questions; written answers marked by the teacher
-- View full attempt history — scores, percentages, dates, and grade labels — in **My Results**
-- Cannot attempt the same quiz twice (completed quizzes are locked on the dashboard)
-
-### 👩‍🏫 Teacher
-- Sign up and log in as a Teacher
-- **My Classes** — create school classes, enrol students by username, assign quizzes
-- **My Quizzes** — view all created quizzes with class assignment and question count
-- **Create New Quiz** — step-by-step wizard to build MCQ and/or Subjective quizzes,
-  assign them to a class in the same flow
-- **Student Results** — see every attempt from enrolled students: score, percentage,
-  pending marks, violations, and date; click any row to open the full answer review
-- **Mark Answers** — grade written (Subjective) answers with a marks spinner per question;
-  the student's score updates in the database the moment you save
-
-### 🛡️ Anti-Cheat System (7 Layers)
-
-#### Layer 1 — Fullscreen Lock
-OS-level exclusive fullscreen via `GraphicsDevice.setFullScreenWindow()`. The window is
-`setUndecorated(true)` so there is no title bar, no close button, and no taskbar. Falls back
-to `MAXIMIZED_BOTH` + `setAlwaysOnTop(true)` on systems where exclusive fullscreen is not
-supported.
-
-#### Layer 2 — Expanded Key Blocker
-A `KeyEventDispatcher` is installed at JVM level — it fires before any component processes
-the event. Instead of checking modifier bits (which don't work for the Windows key), the
-blocker **manually tracks Windows key state** with a `volatile boolean windowsKeyDown` flag:
-
-- `VK_WINDOWS KEY_PRESSED` → sets flag to `true`, consumes event
-- `VK_WINDOWS KEY_RELEASED` → clears flag to `false`
-- **Any key while `windowsKeyDown == true` → consumed and blocked**
-
-This single rule catches every Win+X combo: `Win+Tab` (Task View), `Win+D` (Show Desktop),
-`Win+Ctrl+D` (New Virtual Desktop), `Win+Ctrl+Left/Right` (Switch Virtual Desktop),
-`Win+Ctrl+F4` (Close Virtual Desktop), `Win+R`, `Win+anything`.
-
-Additional blocks: `Alt+Tab`, `Cmd+Tab`, `Alt+F4`, `Cmd+Q`, `Escape`, `PrintScreen`.
-
-#### Layer 3 — Focus Loss Detection
-A `WindowFocusListener` fires `windowLostFocus()` the instant the quiz window loses focus
-for **any reason** — including kernel-level shortcuts the key blocker couldn't fully stop,
-notification popups, or virtual desktop switches. Each loss-of-focus counts as one violation.
-The window immediately calls `toFront()` + `requestFocus()` to fight back.
-
-#### Layer 4 — Blackout Overlay
-A separate `JWindow` (not a JFrame — so it has no taskbar button) is created at startup and
-pre-sized to cover **every connected monitor** by taking the union of all `GraphicsDevice`
-bounds. The instant `windowLostFocus` fires:
-
-1. The blackout window becomes visible and calls `setAlwaysOnTop(true)`
-2. A `Timer` hammers `toFront()` + `requestFocus()` **every 100 ms for 1.5 seconds**
-   so Windows Task View animation cannot stay on top of it
-
-The blackout shows a plain black screen with a white "⚠ Quiz Paused — this has been
-recorded as a violation" message. The student **cannot read any quiz content, cannot see any
-copied text, and cannot take a useful screenshot** while away. The blackout disappears the
-moment focus returns.
-
-#### Layer 5 — Clipboard Wiper
-A background **daemon thread** starts before the first question loads and runs a tight loop:
-every **300 ms** it checks whether the system clipboard contains any text — if it does, it
-immediately replaces the contents with an empty `StringSelection`. The thread also fires
-once at the very start (to clear anything already on the clipboard before the quiz begins)
-and fires once more in `windowGainedFocus` to catch the window between the student's last
-copy and the thread's next 300 ms tick.
-
-The attack this defeats: copy answer from browser → Win+Tab to quiz → Ctrl+V. By the time
-they switch back, the clipboard is already empty.
-
-#### Layer 6 — Paste Blocker on Answer Fields
-The subjective answer `JTextArea` has its `InputMap` overridden with dead no-op actions:
-
-| Keystroke | Blocked |
+| Person | Owns |
 |---|---|
-| `Ctrl+V` / `Cmd+V` | Paste |
-| `Ctrl+C` / `Cmd+C` | Copy |
-| `Ctrl+X` / `Cmd+X` | Cut |
-| `Ctrl+A` / `Cmd+A` | Select All |
+| **Basma** | Login, signup, student dashboard. Password hashing, lockout, teacher invite code, keystroke risk signal, receipt UI. |
+| **Abdullah** | Teacher dashboard, classes, marking, audit viewer. `Session` and `Authorizer`, the HMAC chain, Integrity Center. |
+| **Nouman** | Quiz builder and the attempt screen. AES envelope encryption, the PKCS#12 keystore, Ed25519 result signatures, exam tokens, randomised order. |
 
-`setComponentPopupMenu(null)` removes the right-click context menu entirely. Mouse press
-events that would trigger a popup are consumed. Students must type their own answers —
-there is no way to inject copied text even if the clipboard wiper somehow missed a window.
+The split in code is `main.security.auth` (Basma), `main.security.authz` and `main.security.audit` (Abdullah), and `main.security.crypto` plus `AttemptService` (Nouman). The Swing screens call services. They do not call DAOs.
 
-#### Layer 7 — Warning Overlay + Auto-Submit
-A `JPanel` on `JLayeredPane.PALETTE_LAYER` (above all content) slides in as a red gradient
-banner with a shake animation on each violation. Three red dot indicators in the nav bar
-fill permanently. After **3 violations** the quiz is force-submitted with a 1.8-second
-countdown message, and the result dialog shows a red note with the violation count for the
-teacher to see.
+## Run
 
----
+JDK 17 or newer, and Maven.
 
-**Summary table:**
+**Windows**
 
-| Layer | Defeats |
-|---|---|
-| Fullscreen + no title bar | Clicking out, taskbar access |
-| Win key state tracker | Win+Tab, Win+D, Win+Ctrl+D, all virtual desktop shortcuts |
-| Focus loss detection | Any remaining OS-level switch |
-| Blackout overlay (all monitors, persistent toFront) | Reading quiz content, screenshotting, Task View |
-| Clipboard wiper (300 ms daemon) | Copy from browser → paste into quiz |
-| Paste blocker + no right-click menu | Pasting even if clipboard wiper missed a tick |
-| Auto-submit at 3 violations | Repeated switching attempts |
-
-Auto-submit fires after **3 violations** (each focus-loss = 1 violation).
-
-### 💾 Database (SQLite)
-All data persists across sessions in a local `quizpro.db` file:
-
-| Table | Stores |
-|---|---|
-| `users` | Teachers and students |
-| `classes` | School classes with teacher ownership |
-| `class_students` | Student enrolment (many-to-many) |
-| `quizzes` | Quiz titles and class assignments |
-| `class_quizzes` | Quiz-to-class assignments |
-| `questions` | MCQ and Subjective questions |
-| `question_options` | MCQ answer options |
-| `attempts` | Score, total, pending marks, violations, timestamp |
-| `attempt_answers` | Each student answer + awarded marks per question |
-
-Schema is **auto-migrated** on startup — existing data is never lost when columns are added.
-
----
-
-## Project Structure
-
-```
-QuizSecureX/
-│
-├── src/
-│   └── main/
-│       ├── app/
-│       │   └── Launcher.java              # Entry point
-│       │
-│       ├── db/
-│       │   └── DatabaseManager.java       # SQLite init, migration, helpers
-│       │
-│       ├── model/
-│       │   ├── User.java                  # Abstract base
-│       │   ├── Student.java
-│       │   ├── Teacher.java
-│       │   ├── Quiz.java
-│       │   ├── Question.java              # Abstract base
-│       │   ├── MCQQuestion.java
-│       │   ├── SubjectiveQuestion.java    # evaluate() always returns 0
-│       │   ├── SchoolClass.java
-│       │   ├── Attempt.java
-│       │   ├── AttemptRecord.java         # Full attempt with answers + violations
-│       │   └── Result.java               # score + totalMarks + pendingMarks
-│       │
-│       ├── dao/
-│       │   ├── UserDAO.java
-│       │   ├── QuizDAO.java               # Saves questions + options in one transaction
-│       │   ├── ClassDAO.java
-│       │   ├── AttemptDAO.java            # saveFullAttempt, awardSubjectiveMarks
-│       │   └── AccessDAO.java            # Class-based quiz access control
-│       │
-│       ├── service/
-│       │   ├── AuthService.java
-│       │   ├── QuizService.java
-│       │   ├── ClassService.java          # Enrolment, quiz assignment, student queries
-│       │   └── AttemptService.java        # Console fallback
-│       │
-│       └── gui/
-│           ├── UITheme.java               # Central design system (colors, fonts, components)
-│           ├── LoginFrame.java
-│           ├── StudentDashboardFrame.java # Two tabs: My Quizzes + My Results
-│           ├── TeacherDashboardFrame.java # Sidebar nav with 5 panels
-│           ├── QuizAttemptFrame.java      # Fullscreen + all anti-cheat layers
-│           └── QuizCreateFrame.java
-│
-└── lib/
-    ├── sqlite-jdbc-3.43.2.2.jar
-    ├── slf4j-api-2.0.9.jar
-    └── slf4j-simple-2.0.9.jar
-```
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Language | Java 17+ |
-| GUI | Java Swing (`javax.swing`, `java.awt`) |
-| Database | SQLite via `sqlite-jdbc` |
-| Build | Manual `javac` / any Java IDE |
-| Persistence | Local file `quizpro.db` (auto-created) |
-
----
-
-## Setup & Installation
-
-### Prerequisites
-- Java 17 or higher
-- The three JAR files in your `lib/` folder (see below)
-
-### Step 1 — Download the SQLite driver
-
-Download these three JARs and place them in `lib/`:
-
-| JAR | Download |
-|---|---|
-| `sqlite-jdbc-3.43.2.2.jar` | https://github.com/xerial/sqlite-jdbc/releases/tag/3.43.2.2 |
-| `slf4j-api-2.0.9.jar` | https://repo1.maven.org/maven2/org/slf4j/slf4j-api/2.0.9/ |
-| `slf4j-simple-2.0.9.jar` | https://repo1.maven.org/maven2/org/slf4j/slf4j-simple/2.0.9/ |
-
-### Step 2 — Add to classpath (IntelliJ IDEA)
-1. `File → Project Structure → Modules → Dependencies`
-2. Click `+` → `JARs or Directories`
-3. Select all three JARs → OK → Apply
-
-### Step 3 — Add to classpath (Eclipse)
-1. Right-click project → `Build Path → Add External Archives`
-2. Select all three JARs → Open
-
-### Step 4 — Compile & run (Command Line)
-
-**Windows:**
 ```bat
-javac -cp ".;lib\sqlite-jdbc-3.43.2.2.jar;lib\slf4j-api-2.0.9.jar;lib\slf4j-simple-2.0.9.jar" ^
-      -d . ^
-      src\main\db\*.java src\main\model\*.java src\main\dao\*.java ^
-      src\main\service\*.java src\main\app\*.java src\main\gui\*.java
-
-java -cp ".;lib\sqlite-jdbc-3.43.2.2.jar;lib\slf4j-api-2.0.9.jar;lib\slf4j-simple-2.0.9.jar" ^
-     main.app.Launcher
+run.bat
 ```
 
-**macOS / Linux:**
+**macOS / Linux**
+
 ```bash
-javac -cp ".:lib/sqlite-jdbc-3.43.2.2.jar:lib/slf4j-api-2.0.9.jar:lib/slf4j-simple-2.0.9.jar" \
-      -d . \
-      src/main/db/*.java src/main/model/*.java src/main/dao/*.java \
-      src/main/service/*.java src/main/app/*.java src/main/gui/*.java
-
-java -cp ".:lib/sqlite-jdbc-3.43.2.2.jar:lib/slf4j-api-2.0.9.jar:lib/slf4j-simple-2.0.9.jar" \
-     main.app.Launcher
+chmod +x run.sh
+./run.sh
 ```
 
-> **Tip:** Create a `run.bat` (Windows) or `run.sh` (Mac/Linux) with the above commands so you only type `run` each time.
+That builds `target/quizsecurex.jar` and starts `main.app.Launcher`.
 
-On first launch you will see:
-```
-[DB] Initialized — quizpro.db
-```
-The login window opens and `quizpro.db` is created in your working directory.
+Check the audit chain and the signatures without opening the window:
 
----
-
-## Usage Walkthrough
-
-### As a Teacher
-
-1. **Sign up** → select `TEACHER` → log in
-2. **My Classes** → `Create Class` → e.g. `Grade 10 — Section A`
-3. Select the class → **Students tab** → `Enrol Student` → enter a student's username
-4. **Create New Quiz** → Launch Quiz Builder → enter title → set question count → choose the class to assign → add questions (MCQ or Subjective)
-5. **Student Results** → table of all attempts → click a row to view every answer with colour-coded marks
-6. **Mark Answers** → all attempts with ungraded written answers → click a row → enter marks with the spinner → `Save Marks`
-
-### As a Student
-
-1. **Sign up** → select `STUDENT` → log in
-2. If not enrolled: a placeholder card is shown — ask your teacher to add you
-3. Once enrolled: only your class's quizzes appear → click `Start Quiz`
-4. Quiz opens in **fullscreen anti-cheat mode** — 2-minute timer, violation warnings
-5. On submit: MCQ score shown instantly; written answers show "⏳ pending teacher review"
-6. **My Results tab** shows your full history: score, percentage (colour-coded), grade label, date, and whether any marks are still pending
-
----
-
-## Design System
-
-All visual styling lives in `UITheme.java`. To change the colour scheme or fonts, edit it once and every screen updates automatically.
-
-Key design tokens:
-
-```java
-UITheme.SIDEBAR_BG   // #0F1535  — dark navy sidebar
-UITheme.PRIMARY      // #3D6FFF  — main blue
-UITheme.ACCENT       // #845EFF  — purple accent
-UITheme.SUCCESS      // #00C48C  — green
-UITheme.DANGER       // #FF4757  — red
-UITheme.WARNING      // #FFB300  — amber
-UITheme.BG           // #F0F4FF  — page background
-UITheme.SURFACE      // #FFFFFF  — card surface
+```bash
+mvn -q -DskipTests package
+java -jar target/quizsecurex.jar verify
 ```
 
----
+Tests:
 
-## Architecture
-
-The project follows a clean **4-layer architecture**:
-
-```
-GUI (Swing frames)
-      ↓
-Service layer (business logic)
-      ↓
-DAO layer (database access — prepared statements only)
-      ↓
-SQLite (quizpro.db)
+```bash
+mvn test
 ```
 
-- **No raw SQL string concatenation** for user data — all queries use `PreparedStatement`
-- **Transactions** used for multi-table writes (quiz save, attempt save, mark awarding)
-- **Schema migration** runs at every startup via `safeAddColumn()` — safe to run on existing databases
+Data is created in the OS user profile, not in the project folder:
 
----
+| OS | Folder |
+|---|---|
+| Windows | `%USERPROFILE%\.quizsecurex\` |
+| macOS / Linux | `~/.quizsecurex/` |
 
-## Known Limitations
+`quizpro.db` is the database. `quizsecurex.p12`, `keystore.secret`, `system.pub`, `audit.anchor`, and `config.properties` sit beside it and are not tables. `*.db` is gitignored. The old committed `quizpro.db` was removed from the tree; it is still on the tag `v0-insecure`.
 
-- Passwords are stored as plain text — add bcrypt (e.g. `jBCrypt`) for production use
-- Data lives in a local file — for multi-machine use, swap SQLite for a networked DB (MySQL/PostgreSQL); the DAO interfaces won't need to change
-- Win+Tab Task View is a Windows kernel shortcut and cannot be fully blocked from Java; the blackout window and clipboard wiper mitigate it effectively
-- Quiz timer is 2 minutes (hardcoded in `QuizAttemptFrame.TIME_LIMIT_SECONDS`) — make this configurable per quiz for production
+Override the folder in tests or for a second copy with `-Dquizsecurex.home=...`.
 
----
+## Demo accounts
 
-## Contributing
+Created automatically when the database has no users. They are fake.
 
-Pull requests welcome. Before opening one:
-1. Keep the 4-layer separation — GUI must not talk to DAOs directly
-2. Use `PreparedStatement` for all queries
-3. Wrap multi-table writes in `DatabaseManager.beginTransaction()` / `commit()` / `rollback()`
-4. All new UI components should use `UITheme` factories (`UITheme.primaryBtn()`, `UITheme.card()`, etc.)
+| Role | Username | Password |
+|---|---|---|
+| Teacher | `demo.teacher` | `Teacher#2026` |
+| Student | `demo.student` | `Student#2026` |
 
----
+The teacher is enrolled with the student in **CS-353 Demo Section**, which has one short quiz, **Information Security Basics** (two MCQs and one written question, 180 seconds).
 
-## License
+A new teacher account needs the invite code **`TEACH-QUIZ-2026`**. It is stored in `config.properties` in the app-data folder, not in SQLite. Students cannot pick the teacher role.
 
-This project was built as a university lab assignment. Feel free to use, modify, and extend it.
+Passwords need 8–128 characters, at least one letter and one digit, and must not equal the username.
 
----
+## What the security layer does
 
-*Built with Java Swing · SQLite · No external UI frameworks*
+Short version. The full mapping to STRIDE, CIA, and OWASP Top 10 (2021 and 2025) is in `docs/SECURITY.md`.
+
+- **Passwords** are bcrypt cost 12. A non-bcrypt legacy row does not match and does not crash. Five failures lock the account in the database; the delay grows and is capped at 15 minutes. Login always says “Invalid username or password.” unless the account is locked.
+- **Session**. Login returns a `Session`. Every service method asks one `Authorizer` for role and ownership. A quiz with `class_id = 0` is unassigned, not public.
+- **Questions** are AES-256-GCM under a per-quiz data key, wrapped by a master key in the PKCS#12 keystore. Each field has a random 12-byte IV and additional data bound to the quiz id, question id, and field name. The attempt UI never receives the correct answer. Scoring runs in `AttemptService`.
+- **Exam token**. Start issues a 128-bit token tied to the student, the quiz, and `time limit + 20 seconds`. Submit consumes it with `UPDATE ... WHERE token=? AND used=0 AND expiry>now` in the same transaction as the insert. Question and option order are shuffled from a stored seed.
+- **Marks**. Subjective marking sets the mark (0 through the question maximum) only while it is still pending, then recomputes the attempt total. It does not add onto the old score. `(student_id, quiz_id)` is unique.
+- **Signatures**. The system Ed25519 key signs the attempt at submit. The quiz owner’s key, unlocked from their password, countersigns intact finished attempts and signs the final subjective grade. A row that already fails is not re-signed. Password change re-wraps the same teacher key.
+- **Audit log**. HMAC-SHA256 chain, sequence numbers, one transaction per append. The head hash and the entry count are in `audit.anchor`, outside the database. Integrity Center (teacher sidebar) and the `verify` command show chain status, the first bad row, invalid signatures, and a receipt check.
+- **Receipt**. After submit the student sees the attempt id, score, signature fingerprint, and chain fingerprint.
+- **Keystroke dynamics** (risk signal only). Dwell and flight statistics, encrypted, never the password. Low proceeds, medium waits and writes an audit event, high locks for a minute. A paste has no timings and is flagged. It does not replace bcrypt.
+
+The seven anti-cheat layers on the attempt window are unchanged: exclusive fullscreen, Windows-key tracking, focus loss, blackout overlay, clipboard wiper, paste blocked on the written answer, and auto-submit at three violations. Those violations are now also audit events, and the stored count is capped at 3.
+
+## Layout
+
+```
+src/main/java/main/
+  app/            Launcher, disabled console MainApp, DemoSeeder, AuditVerifyCli
+  gui/            Swing screens, including Integrity Center
+  service/        Auth, class, quiz, attempt, integrity
+  dao/            Prepared statements only
+  security/
+    auth/         bcrypt, lockout, keystroke sample
+    authz/        Session, Authorizer
+    audit/        HMAC chain, anchor, chain report
+    crypto/       Keystore, AES-GCM, teacher keys, result signatures
+    exam/         Paper, receipt, verification result
+src/test/java/main/security/    Tamper, lockout, token, AAD, and chain tests
+docs/SECURITY.md
+docs/VIVA_DEMO.md
+```
+
+Build: Maven (`pom.xml`). Runtime dependencies are `sqlite-jdbc` and `at.favre.lib:bcrypt`. The shaded jar is `target/quizsecurex.jar`.
+
+## Honest limits
+
+This is one process on one computer. It is meant to stop someone who only has the `.db` file, and a student or teacher who only has the windows on screen.
+
+It is not meant to stop someone who can debug the JVM or copy the whole `.quizsecurex` folder, keystore included. Question text is decrypted in memory while it is on screen. The correct answer is not given to that screen. Details and the STRIDE table are in `docs/SECURITY.md`.
